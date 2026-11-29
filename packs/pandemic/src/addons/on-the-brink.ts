@@ -1,7 +1,7 @@
 // Pandemic: On the Brink — six roles, eight events, the 5th player, 2 events per player, the legendary game.
 // (Virulent Strain, Mutation and the Bio-Terrorist are separate add-ons. The Petri dishes hold the cube
 // supplies: the limits are in data.ts.)
-import type { Json, SeatId } from "@boardcore/pack-sdk";
+import type { Json, Option, SeatId } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, CITY_NAMES, OTB_EVENTS, OTB_ROLES, RATES } from "../data";
 import { canPick, doMove, markTreated, markUsed, moveOptions, pickCards, pickedCards } from "../actions";
 import {
@@ -15,7 +15,7 @@ import type { OnTheBrinkExt as Ext } from "../ext";
 const E0: Ext = { samples: {}, peek: {}, ctb: null, mobile: false, orders: null, justCured: null };
 const ext = (s: State): Ext => ({ ...E0, ...s.ext.onTheBrink });
 const withExt = (s: State, e: Partial<Ext>): State => ({ ...s, ext: { ...s.ext, onTheBrink: { ...ext(s), ...e } } });
-const pick = (label: string, options: readonly { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
+const pick = (label: string, options: readonly Option[]) => (options.length ? { kind: "pick" as const, label, options } : null);
 const here = (s: State, seat: SeatId) => s.pl[seat]!.city;
 const used = (s: State, seat: SeatId, f: string) => s.pl[seat]!.used.includes(f);
 const samples = (s: State, seat: SeatId) => ext(s).samples[seat] ?? {};

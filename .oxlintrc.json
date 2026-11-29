@@ -41,7 +41,14 @@
         "boardcore/determinism": "error",
         "boardcore/no-module-state": "error",
         "boardcore/only-sdk-imports": "error",
+        "boardcore/own-writes-only": "error",
         "no-eval": "error",
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          {
+            "ignoreInferredTypes": true
+          }
+        ],
         "typescript/await-thenable": "error",
         "typescript/no-array-delete": "error",
         "typescript/no-duplicate-type-constituents": "error",

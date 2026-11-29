@@ -133,47 +133,47 @@ export type State = Frozen<{
 }>;
 
 export interface ActionDef {
-  id: string;
+  readonly id: string;
   /** Actions this costs (0 for free abilities). */
-  cost: number;
+  readonly cost: number;
   /** null: offered; a string: shown disabled with that reason; "hide": not offered. */
-  check(s: State, seat: SeatId, ctx: Ctx): string | null;
-  label(s: State, seat: SeatId): string;
+  readonly check: (s: State, seat: SeatId, ctx: Ctx) => string | null;
+  readonly label: (s: State, seat: SeatId) => string;
   /** Prompts after the action id (null when complete). */
-  steps(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng): State;
+  readonly steps: (s: State, seat: SeatId, rest: readonly string[], ctx: Ctx) => Prompt | null;
+  readonly apply: (s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng) => State;
 }
 
 export interface EventDef {
-  name: string;
+  readonly name: string;
   /** Also playable in the epidemic window between Infect and Intensify (Resilient Population). */
-  inEpidemic?: boolean;
+  readonly inEpidemic?: boolean;
   /** True while the event's moment would pass if the turn moved on (Rapid Vaccine Deployment after a cure). */
-  holdsTurn?(s: State): boolean;
+  readonly holdsTurn?: (s: State) => boolean;
   /** null: playable now by this seat; a string: why not; "hide": not offered. */
-  check(s: State, seat: SeatId, ctx: Ctx): string | null;
-  steps(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng): State;
+  readonly check: (s: State, seat: SeatId, ctx: Ctx) => string | null;
+  readonly steps: (s: State, seat: SeatId, rest: readonly string[], ctx: Ctx) => Prompt | null;
+  readonly apply: (s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng) => State;
 }
 
 export interface PhaseDef {
-  actors(s: State, ctx: Ctx): SeatId[];
-  prompt(s: State, seat: SeatId, partial: readonly string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: readonly string[], ctx: Ctx, rng: Rng): State;
+  readonly actors: (s: State, ctx: Ctx) => SeatId[];
+  readonly prompt: (s: State, seat: SeatId, partial: readonly string[], ctx: Ctx) => Prompt | null;
+  readonly apply: (s: State, seat: SeatId, action: readonly string[], ctx: Ctx, rng: Rng) => State;
 }
 
 export interface InterruptDef {
-  prompt(s: State, seat: SeatId, partial: readonly string[], data: Json, ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: readonly string[], data: Json, ctx: Ctx, rng: Rng): State;
-  auto(s: State, seat: SeatId, data: Json, ctx: Ctx, rng: Rng): State;
+  readonly prompt: (s: State, seat: SeatId, partial: readonly string[], data: Json, ctx: Ctx) => Prompt | null;
+  readonly apply: (s: State, seat: SeatId, action: readonly string[], data: Json, ctx: Ctx, rng: Rng) => State;
+  readonly auto: (s: State, seat: SeatId, data: Json, ctx: Ctx, rng: Rng) => State;
 }
 
 export interface Ctx {
-  hooks: Hooks;
-  actions: ActionDef[];
-  events: { [name: string]: EventDef };
-  phases: { [id: string]: PhaseDef };
-  interrupts: { [kind: string]: InterruptDef };
+  readonly hooks: Hooks;
+  readonly actions: readonly ActionDef[];
+  readonly events: { readonly [name: string]: EventDef };
+  readonly phases: { readonly [id: string]: PhaseDef };
+  readonly interrupts: { readonly [kind: string]: InterruptDef };
 }
 
 export const opt = (id: string, label: string, disabled?: string | null): Option => (disabled ? { id, label, disabled } : { id, label });
@@ -459,11 +459,11 @@ export function firstPlayer(s: State): number {
   return at;
 }
 
-export function setupState(seatIds: SeatId[], opts: Opts, addons: string[], ctx: Ctx, rng: Rng): State {
+export function setupState(seatIds: readonly SeatId[], opts: Opts, addons: readonly string[], ctx: Ctx, rng: Rng): State {
   // The Bio-Terrorist is the last seat (a volunteer) or a random one.
   const btSeat = !opts.bioterrorist ? null : opts.bioterroristSeat === "random" ? seatIds[rng.int(seatIds.length)]! : seatIds[seatIds.length - 1]!;
   const players = seatIds.filter((x) => x !== btSeat);
-  const reasons = ctx.hooks.collect<string>("seatCheck", seatIds.length, players.length, opts);
+  const reasons = [...ctx.hooks.collect<string>("seatCheck", seatIds.length, players.length, opts)];
   const maxP = opts.bioterrorist ? 4 : opts.onTheBrink ? 5 : 4;
   if (players.length < 2 || players.length > maxP) reasons.push(`Pandemic needs 2 to ${maxP} players${opts.bioterrorist ? " besides the Bio-Terrorist" : opts.onTheBrink ? "" : " (5 with On the Brink)"}`);
   if (opts.epidemics < 4 || opts.epidemics > (opts.onTheBrink ? 7 : 6)) reasons.push("epidemics: 4 to 6 (7, legendary, with On the Brink)");
@@ -492,8 +492,7 @@ export function setupState(seatIds: SeatId[], opts: Opts, addons: string[], ctx:
   for (const x of players) { s = setPl(s, x, (p) => ({ ...p, hand: cards.slice(0, hand) })); cards = cards.slice(hand); }
   cards = shuffle(rng, ctx.hooks.chain<string[]>("playerCards", cards, s, rng));
   const epis = ctx.hooks.chain<string[]>("epidemics", Array.from({ length: opts.epidemics }, () => "epidemic"), s, rng);
-  const piles: string[][] = epis.map(() => []);
-  cards.forEach((c, i) => piles[i % piles.length]!.push(c));
+  const piles = epis.map((_, j) => cards.filter((_c, i) => i % epis.length === j));
   const deck = piles.flatMap((pile, i) => shuffle(rng, [...pile, epis[i]!]));
   s = { ...s, playerDeck: deck, current: firstPlayer(s) };
   s = startTurn(s, ctx);

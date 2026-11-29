@@ -19,7 +19,7 @@ const ADDONS: { [id: string]: SevenAddOn } = { leaders, leaderPromos, cities, te
 const ORDER = ["leaders", "leaderPromos", "cities", "teamPlay", "wonderPack"] as const;
 
 /** A short heading for where the game is: "Leader draft, pick 2 of 4", "Age II, turn 3", ... */
-function heading(v: { phase: string; age: number; turn: number; draftRound: number }): string {
+function heading(v: { readonly phase: string; readonly age: number; readonly turn: number; readonly draftRound: number }): string {
   const roman = ["", "I", "II", "III"][v.age] ?? String(v.age);
   if (v.phase === "over") return "Game over";
   if (v.phase === "draft" || v.phase === "start") return v.age === 0 && v.draftRound > 0 ? `Leader draft, pick ${v.draftRound} of 4` : "Setting up";

@@ -1,6 +1,6 @@
 // 7 Wonders: Leaders. A leader draft before Age I, a recruitment phase at the start of each age, 6 starting
 // coins, Rome, four guilds, and the leaders' effects, all through the base's extension points.
-import { idiv, shuffle, type SeatId } from "@boardcore/pack-sdk";
+import { idiv, shuffle, type Frozen, type Rng, type SeatId } from "@boardcore/pack-sdk";
 import { leaderDef, LEADERS, parseCost, type Color, type Eff } from "../data";
 import {
   built, colorCount, effectsOf, gain, nbrs, opt, openStages, pay, chosenPlan, setP, stageDefs, stageEffects, stageWays, startAge, wayPrompts, leftOf,
@@ -31,9 +31,7 @@ export function leaderCost(s: State, seat: SeatId, name: string, ctx: Ctx): numb
 function leaderWays(s: State, seat: SeatId, name: string, ctx: Ctx, extra: boolean): Way[] {
   const cost = leaderCost(s, seat, name, ctx);
   const ways: Way[] = [];
-  const rec: Way = { id: "recruit", label: `Recruit ${name} (${cost} coins)`, plans: [{ L: 0, R: 0, B: 0 }], coins: cost };
-  if (cost > s.players[seat]!.coins) rec.disabled = "not enough coins";
-  ways.push(rec);
+  ways.push({ id: "recruit", label: `Recruit ${name} (${cost} coins)`, plans: [{ L: 0, R: 0, B: 0 }], coins: cost, ...(cost > s.players[seat]!.coins ? { disabled: "not enough coins" } : {}) });
   if (!extra) ways.push(...stageWays(s, seat, ctx), { id: "sell", label: "Discard for 3 coins", plans: [{ L: 0, R: 0, B: 0 }], coins: 0 });
   // Stevie (aid p2): use him to build a wonder stage, paying 1 coin per resource of its cost instead.
   if (!extra && leaderDef(name).eff.some((e) => e.k === "stevie")) {
@@ -41,9 +39,7 @@ function leaderWays(s: State, seat: SeatId, name: string, ctx: Ctx, extra: boole
     for (const i of openStages(p)) {
       const { coins, res } = parseCost(stageDefs(p)[i]!.cost);
       const c = coins + res.length;
-      const w: Way = { id: `stevie:${i}`, label: `Build ${p.wonder} stage ${i + 1} with Stevie (${c} coins)`, plans: [{ L: 0, R: 0, B: 0 }], coins: c };
-      if (c > p.coins) w.disabled = "not enough coins";
-      ways.push(w);
+      ways.push({ id: `stevie:${i}`, label: `Build ${p.wonder} stage ${i + 1} with Stevie (${c} coins)`, plans: [{ L: 0, R: 0, B: 0 }], coins: c, ...(c > p.coins ? { disabled: "not enough coins" } : {}) });
     }
   }
   return ways;
@@ -98,7 +94,7 @@ export function effText(e: Eff): string {
   }
 }
 
-function resolveLeaders(s: State, seats: readonly SeatId[], ctx: Ctx, rng: { int(n: number): number }, extra: boolean): State {
+function resolveLeaders(s: State, seats: readonly SeatId[], ctx: Ctx, rng: Rng, extra: boolean): State {
   const done: { seat: SeatId; name: string; way: Way; path: readonly string[] }[] = [];
   for (const seat of seats) {
     const path = s.picks[seat];
@@ -106,7 +102,7 @@ function resolveLeaders(s: State, seats: readonly SeatId[], ctx: Ctx, rng: { int
     const name = s.players[seat]!.leaderHand[Number(String(path[0]).slice(2))]!;
     done.push({ seat, name, way: leaderWays(s, seat, name, ctx, extra).find((w) => w.id === path[1])!, path });
   }
-  const after: { seat: SeatId; effs: Eff[]; item: Item | null }[] = [];
+  const after: { seat: SeatId; effs: readonly Eff[]; item: Item | null }[] = [];
   for (const d of done) {
     s = pay(s, d.seat, d.way.coins, chosenPlan(d.way, d.path.slice(1)));
     s = setP(s, d.seat, (p) => ({ ...p, leaderHand: p.leaderHand.filter((l) => l !== d.name) }));
@@ -240,9 +236,9 @@ export const leaders: SevenAddOn = {
     },
   },
   handlers: {
-    decks: (decks: { age: number; names: string[] }[]) =>
+    decks: (decks: Frozen<{ age: number; names: string[] }[]>) =>
       decks.map((d) => (d.age === 3 ? { ...d, names: [...d.names, "Courtesans Guild", "Diplomats Guild", "Gamers Guild", "Architects Guild"] } : d)),
-    setup(s: State, rng: { int(n: number): number }): State {
+    setup(s: State, rng: Rng): State {
       const pool = shuffle(rng, LEADERS.filter((l) => l.set === "leaders" || (l.set === "cities" && s.addons.includes("cities")) || (l.set === "promo" && s.addons.includes("leaderPromos"))).map((l) => l.name));
       const draft: { [x: string]: string[] } = {};
       let players = { ...s.players };
@@ -270,7 +266,7 @@ export const leaders: SevenAddOn = {
       if (item.type !== "card" || item.color !== "purple") return null;
       return active(s, seat).some((l) => leaderDef(l).eff.some((e) => e.k === "freeGuilds")) ? "Ramses" : null;
     },
-    onBuild(s: State, seat: SeatId, item: Item, effsBuilt: Eff[], rng: { int(n: number): number }, ctx?: Ctx): State {
+    onBuild(s: State, seat: SeatId, item: Item, effsBuilt: readonly Eff[], rng: Rng, ctx?: Ctx): State {
       void rng; void ctx;
       const mine = active(s, seat).flatMap((l) => leaderDef(l).eff);
       if (item.type === "card" && item.color === "yellow") s = gain(s, seat, 2 * mine.filter((e) => e.k === "xenophon").length);

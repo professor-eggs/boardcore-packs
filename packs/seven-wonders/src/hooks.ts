@@ -6,31 +6,34 @@ import type { Json } from "@boardcore/pack-sdk";
 export type Combine = "chain" | "collect" | "first";
 
 /**
- * A handler table keyed by point name. Each handler's signature is fixed by the point (see POINTS in engine.ts),
- * so the table can't state it: a handler takes what its point passes and its result is `unknown` here. The caller
- * of a point names the result type (`chain<number>(...)`), and `makeHooks` hands the result back as that type
- * unchecked: the point's comment in POINTS is the only statement of what its handlers return.
+ * One handler. Its signature is fixed by its point (see POINTS in engine.ts), so the table can't state it: it is
+ * written as a method's type, whose parameters TypeScript compares both ways, so a handler typed for its point
+ * (`(s: State, seat: SeatId) => State`) fits, and a call passes it what the point passes. Its result is `unknown`
+ * here. The caller of a point names the result type (`chain<number>(...)`), and `makeHooks` hands the result back
+ * as that type unchecked: the point's comment in POINTS is the only statement of what its handlers return.
  */
-// biome-ignore lint: handler signatures vary per point
-export type Handlers = { [point: string]: (...args: any[]) => unknown };
+type Handler = { handle(...args: readonly unknown[]): unknown }["handle"];
+
+/** A handler table keyed by point name. */
+export type Handlers = { readonly [point: string]: Handler };
 
 export interface AddOn {
-  id: string;
+  readonly id: string;
   /** Other add-ons this one needs switched on. */
-  requires?: string[];
-  handlers: Handlers;
+  readonly requires?: readonly string[];
+  readonly handlers: Handlers;
 }
 
 export interface Hooks {
   /** chain: each handler gets the value so far and returns the next, in add-on order. */
-  chain<T>(point: string, value: T, ...args: unknown[]): T;
+  readonly chain: <T>(point: string, value: T, ...args: readonly unknown[]) => T;
   /** collect: every handler's result, flattened, in add-on order. */
-  collect<T>(point: string, ...args: unknown[]): T[];
+  readonly collect: <T>(point: string, ...args: readonly unknown[]) => readonly T[];
   /** first: the first non-null result, or the fallback. */
-  first<T>(point: string, fallback: T, ...args: unknown[]): T;
+  readonly first: <T>(point: string, fallback: T, ...args: readonly unknown[]) => T;
 }
 
-export function makeHooks(table: { [id: string]: AddOn }, active: readonly string[], declared: { [point: string]: Combine }): Hooks {
+export function makeHooks(table: { readonly [id: string]: AddOn }, active: readonly string[], declared: { readonly [point: string]: Combine }): Hooks {
   const list = active.map((id) => {
     const a = table[id];
     if (!a) throw new Error(`unknown add-on ${id}`);
@@ -41,12 +44,12 @@ export function makeHooks(table: { [id: string]: AddOn }, active: readonly strin
     return list.flatMap((a) => (a.handlers[point] ? [a.handlers[point]] : []));
   };
   return {
-    chain: <T>(point: string, value: T, ...args: unknown[]) => handlers(point, "chain").reduce((v, h) => h(v, ...args) as T, value),
-    collect: <T>(point: string, ...args: unknown[]) => handlers(point, "collect").flatMap((h) => {
+    chain: <T>(point: string, value: T, ...args: readonly unknown[]) => handlers(point, "chain").reduce((v, h) => h(v, ...args) as T, value),
+    collect: <T>(point: string, ...args: readonly unknown[]) => handlers(point, "collect").flatMap((h) => {
       const r = h(...args);
       return r === null || r === undefined ? [] : Array.isArray(r) ? (r as T[]) : [r as T];
     }),
-    first: <T>(point: string, fallback: T, ...args: unknown[]) => {
+    first: <T>(point: string, fallback: T, ...args: readonly unknown[]) => {
       for (const h of handlers(point, "first")) {
         const r = h(...args);
         if (r !== null && r !== undefined) return r as T;
@@ -57,7 +60,7 @@ export function makeHooks(table: { [id: string]: AddOn }, active: readonly strin
 }
 
 /** Checks the add-on list: every id known, every requirement on. Returns a reason or null. */
-export function checkAddOns(table: { [id: string]: AddOn }, active: readonly string[]): string | null {
+export function checkAddOns(table: { readonly [id: string]: AddOn }, active: readonly string[]): string | null {
   for (const id of active) {
     const a = table[id];
     if (!a) return `unknown add-on ${id}`;

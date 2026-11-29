@@ -107,9 +107,9 @@ export type State = Frozen<{
   ext: Exts;
 }>;
 
-export interface Item { type: "card" | "stage" | "leader"; name: string; age: number; color: Color | "wonder" | "leader"; free?: string }
+export type Item = Frozen<{ type: "card" | "stage" | "leader"; name: string; age: number; color: Color | "wonder" | "leader"; free?: string }>;
 
-export interface Ctx { hooks: Hooks; addons: { [id: string]: AddOn } }
+export interface Ctx { readonly hooks: Hooks; readonly addons: { readonly [id: string]: AddOn } }
 
 export const nOf = (s: State) => s.seats.length;
 export const idx = (s: State, seat: SeatId) => s.seats.indexOf(seat);
@@ -137,16 +137,16 @@ export function effectsOf(s: State, seat: SeatId, ctx: Ctx, depth = 0): { eff: E
 }
 
 /** A built stage's effects, through the stageEffects point. */
-export function stageEffects(s: State, seat: SeatId, i: number, ctx: Ctx): Eff[] {
+export function stageEffects(s: State, seat: SeatId, i: number, ctx: Ctx): readonly Eff[] {
   const effs = stageDefs(s.players[seat]!)[i]?.eff ?? [];
-  return ctx.hooks.chain<Eff[]>("stageEffects", effs, s, seat, i);
+  return ctx.hooks.chain<readonly Eff[]>("stageEffects", effs, s, seat, i);
 }
 
 export const has = (s: State, seat: SeatId, ctx: Ctx, k: Eff["k"]) => effectsOf(s, seat, ctx).some((e) => e.eff.k === k);
 
 // ---- Payment ---------------------------------------------------------------------------------------------
 
-export type PayCtx = {
+export type PayCtx = Frozen<{
   /** Units the seat makes itself: each string is one unit of any one of its letters. */
   own: string[];
   left: string[];
@@ -161,8 +161,8 @@ export type PayCtx = {
   rebate: { L: number; R: number };
   /** The resource cost is waived (Architect Cabinet for stages). */
   waive: boolean;
-};
-export type Plan = { L: number; R: number; B: number };
+}>;
+export type Plan = Frozen<{ L: number; R: number; B: number }>;
 
 /** What a seat's neighbours could sell it: brown and grey units, and the board's starting resource. */
 export function tradable(s: State, seat: SeatId, ctx: Ctx): string[] {
@@ -188,16 +188,17 @@ export function payCtx(s: State, seat: SeatId, item: Item, ctx: Ctx): PayCtx {
     if (e.k === "warehouse" && made.size) own.push([...made].sort(compareStrings).join(""));
     if (e.k === "blackMarket") { const m = RES.split("").filter((r) => !made.has(r)).join(""); if (m) own.push(m); }
   }
-  const price = { L: {} as { [r: string]: number }, R: {} as { [r: string]: number } };
-  for (const r of RES) { price.L[r] = 2; price.R[r] = 2; }
+  const L: { [r: string]: number } = {}, R: { [r: string]: number } = {};
+  for (const r of RES) { L[r] = 2; R[r] = 2; }
   for (const e of effs) {
     if (e.k !== "trade") continue;
     const letters = e.kind === "raw" ? RAW : "GLP";
     for (const r of letters) {
-      if (e.side !== "R") price.L[r] = 1;
-      if (e.side !== "L") price.R[r] = 1;
+      if (e.side !== "R") L[r] = 1;
+      if (e.side !== "L") R[r] = 1;
     }
   }
+  const price = { L, R };
   const pc: PayCtx = { own, left: tradable(s, leftOf(s, seat), ctx), right: tradable(s, rightOf(s, seat), ctx), price, discount: 0, bank: 0, rebate: { L: 0, R: 0 }, waive: false };
   return ctx.hooks.chain<PayCtx>("payment", pc, s, seat, item);
 }
@@ -262,7 +263,7 @@ export const planLabel = (p: Plan) => {
 
 // ---- What a seat may do with a card ----------------------------------------------------------------------
 
-export interface Way { id: string; label: string; disabled?: string; plans: Plan[]; coins: number; free?: string }
+export type Way = Frozen<{ id: string; label: string; disabled?: string; plans: Plan[]; coins: number; free?: string }>;
 
 /** The coin and resource cost of an item for a seat, and whether it's free. */
 export function waysFor(s: State, seat: SeatId, item: Item, cost: string, ctx: Ctx, extraCoins = 0): { plans: Plan[]; coins: number; free: string | null } {
@@ -286,10 +287,10 @@ export function cardWays(s: State, seat: SeatId, key: string, ctx: Ctx, allowSta
   else if (chained) ways.push({ id: "build", label: `Build ${d.name} free (chain)`, plans: [{ L: 0, R: 0, B: 0 }], coins: 0, free: "chain" });
   else {
     const w = waysFor(s, seat, item, d.cost, ctx);
-    const way: Way = { id: "build", label: `Build ${d.name}${w.free ? ` free (${w.free})` : ""}`, plans: w.plans, coins: w.coins };
-    if (w.free) way.free = w.free;
-    if (!w.plans.length) way.disabled = "you can't pay for it";
-    ways.push(way);
+    ways.push({
+      id: "build", label: `Build ${d.name}${w.free ? ` free (${w.free})` : ""}`, plans: w.plans, coins: w.coins,
+      ...(w.free ? { free: w.free } : {}), ...(w.plans.length ? {} : { disabled: "you can't pay for it" }),
+    });
     if (!w.free && has(s, seat, ctx, "freeBuild") && p.freeAge !== s.age)
       ways.push({ id: "olympia", label: `Build ${d.name} free (Olympia, once this age)`, plans: [{ L: 0, R: 0, B: 0 }], coins: 0, free: "olympia" });
   }
@@ -313,14 +314,16 @@ export function stageWays(s: State, seat: SeatId, ctx: Ctx): Way[] {
     const def = stageDefs(p)[i]!;
     const item: Item = { type: "stage", name: `${p.wonder} stage ${i + 1}`, age: s.age, color: "wonder" };
     const w = waysFor(s, seat, item, def.cost, ctx);
-    const way: Way = { id: open.length > 1 ? `wonder:${i}` : "wonder", label: `Build ${p.wonder} stage ${i + 1}`, plans: w.plans, coins: w.coins };
-    if (!w.plans.length) way.disabled = "you can't pay for it";
+    const way: Way = {
+      id: open.length > 1 ? `wonder:${i}` : "wonder", label: `Build ${p.wonder} stage ${i + 1}`, plans: w.plans, coins: w.coins,
+      ...(w.plans.length ? {} : { disabled: "you can't pay for it" }),
+    };
     return way;
   });
 }
 
 /** The prompts after the card step: the way to play it, then (when coins change hands) how to pay. */
-export function wayPrompts(ways: Way[], rest: readonly string[], label: string): Prompt | null {
+export function wayPrompts(ways: readonly Way[], rest: readonly string[], label: string): Prompt | null {
   if (rest.length === 0) return { kind: "pick", label, options: ways.map((w) => opt(w.id, w.label, w.disabled)) };
   const way = ways.find((w) => w.id === rest[0]);
   if (!way || way.disabled) return null;
@@ -364,7 +367,7 @@ export function setP(s: State, seat: SeatId, f: (p: Player) => Player): State {
 }
 
 /** Immediate effects of something just built (base kinds); then the onBuild point for the rest. */
-export function built(s: State, seat: SeatId, effs: Eff[], item: Item, ctx: Ctx, rng: Rng): State {
+export function built(s: State, seat: SeatId, effs: readonly Eff[], item: Item, ctx: Ctx, rng: Rng): State {
   for (const e of effs) {
     if (e.k === "coins") s = gain(s, seat, e.n);
     else if (e.k === "perCoins") s = gain(s, seat, e.n * perCount(s, seat, e));
@@ -373,7 +376,7 @@ export function built(s: State, seat: SeatId, effs: Eff[], item: Item, ctx: Ctx,
   return ctx.hooks.chain<State>("onBuild", s, seat, item, effs, rng);
 }
 
-export function perCount(s: State, seat: SeatId, e: { who: "self" | "nbr" | "all"; colors?: Color[]; stages?: true; defeats?: true; victories?: true }): number {
+export function perCount(s: State, seat: SeatId, e: Frozen<{ who: "self" | "nbr" | "all"; colors?: Color[]; stages?: true; defeats?: true; victories?: true }>): number {
   const who = e.who === "self" ? [seat] : e.who === "nbr" ? nbrs(s, seat) : [seat, ...nbrs(s, seat)];
   let n = 0;
   for (const x of who) {
@@ -405,13 +408,13 @@ export const parsePlan = (id: string | undefined): Plan => {
 
 // ---- Military ---------------------------------------------------------------------------------------------
 
-export type Conflict = {
+export type Conflict = Frozen<{
   a: SeatId; b: SeatId; winner: SeatId | null; value: number; tokens: number;
   /** Who takes the loser's defeat token (Tomyris gives it to the winner). */
   defeatTo: SeatId | null;
   /** Coins from the bank, per seat (Nero). */
   bonus: { [seat: string]: number };
-};
+}>;
 
 export function shieldsOf(s: State, seat: SeatId, ctx: Ctx): number {
   const n = effectsOf(s, seat, ctx).reduce((t, e) => t + (e.eff.k === "shields" ? e.eff.n : 0), 0);
@@ -446,20 +449,21 @@ export function military(s: State, ctx: Ctx): State {
 
 // ---- Scoring ----------------------------------------------------------------------------------------------
 
-export type Line = { cat: string; vp: number };
+export type Line = Frozen<{ cat: string; vp: number }>;
 
-export interface SciCounts { c: number; g: number; t: number; wild: number; masks: number; pool: { c: number; g: number; t: number } }
+export type SciCounts = Frozen<{ c: number; g: number; t: number; wild: number; masks: number; pool: { c: number; g: number; t: number } }>;
 
 /** Symbols, wilds, and masks (Cities, Great Wall B): a mask copies the symbol of one green card in a
  *  neighbouring city, each mask a different card. */
 export function sciCounts(s: State, seat: SeatId, ctx: Ctx): SciCounts {
-  const r: SciCounts = { c: 0, g: 0, t: 0, wild: 0, masks: 0, pool: { c: 0, g: 0, t: 0 } };
+  const pool = { c: 0, g: 0, t: 0 };
+  const r = { c: 0, g: 0, t: 0, wild: 0, masks: 0, pool };
   for (const e of effectsOf(s, seat, ctx)) {
     if (e.eff.k === "sci") { if (e.eff.s === "*") r.wild++; else r[e.eff.s]++; }
     if (e.eff.k === "mask") r.masks++;
   }
   for (const x of nbrs(s, seat)) for (const k of s.players[x]!.cards) for (const e of defOf(k).eff)
-    if (defOf(k).color === "green" && e.k === "sci" && e.s !== "*") r.pool[e.s]++;
+    if (defOf(k).color === "green" && e.k === "sci" && e.s !== "*") pool[e.s]++;
   for (const x of ctx.hooks.collect<{ wild?: number }>("science", s, seat)) if (x.wild) r.wild += x.wild;
   return r;
 }
@@ -522,10 +526,10 @@ export function baseDecks(n: number, opts: Opts): { age: number; names: string[]
   })).map((d) => { void opts; return d; });
 }
 
-export function setupState(seats: SeatId[], opts: Opts, addons: string[], table: { [id: string]: AddOn }, rng: Rng): State {
+export function setupState(seats: readonly SeatId[], opts: Opts, addons: readonly string[], table: { readonly [id: string]: AddOn }, rng: Rng): State {
   const ctx: Ctx = { hooks: makeHooks(table, addons, POINTS), addons: table };
   const n = seats.length;
-  const reasons = ctx.hooks.collect<string>("seatCheck", n, opts);
+  const reasons = [...ctx.hooks.collect<string>("seatCheck", n, opts)];
   if (n < 3 || n > 8) reasons.push("7 Wonders needs 3 to 7 players (8 with Cities)");
   if (n === 8 && !opts.cities) reasons.push("8 players needs the Cities expansion");
   if (reasons.length) throw new Error(reasons[0]);

@@ -3,7 +3,7 @@
 import { definePack, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { CITIES, CITY_NAMES, RATES } from "./data";
 import { act, actors, prompt, settle } from "./actions";
-import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type Opts, type State } from "./engine";
+import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type EventDef, type InterruptDef, type Opts, type PhaseDef, type State } from "./engine";
 import { makeHooks, type AddOn, type Hooks } from "./hooks";
 import type { PandemicAddOn } from "./addon";
 import { base } from "./addons/base";
@@ -22,16 +22,20 @@ const UNBOUND: Hooks = { chain: unbound, collect: unbound, first: unbound };
 
 /** The game's context: hooks bound to the add-ons switched on, and the merged registries. */
 function ctxOf(active: readonly string[]): Ctx {
-  const ctx: Ctx = { hooks: UNBOUND, actions: [], events: {}, phases: {}, interrupts: {} };
+  const actions: ActionDef[] = [];
+  const events: { [name: string]: EventDef } = {};
+  const phases: { [id: string]: PhaseDef } = {};
+  const interrupts: { [kind: string]: InterruptDef } = {};
+  const ctx = { hooks: UNBOUND, actions, events, phases, interrupts };
   const table: { [id: string]: AddOn } = {};
   for (const id of active) {
     const a = ADDONS[id];
     if (!a) throw new Error(`unknown add-on ${id}`);
     table[id] = { id, handlers: typeof a.handlers === "function" ? a.handlers(ctx) : a.handlers };
-    ctx.actions.push(...(a.actions ?? []).filter((x: ActionDef) => !ctx.actions.some((y) => y.id === x.id)));
-    for (const e of a.events ?? []) ctx.events[e.name] = e;
-    Object.assign(ctx.phases, a.phases ?? {});
-    Object.assign(ctx.interrupts, a.interrupts ?? {});
+    actions.push(...(a.actions ?? []).filter((x: ActionDef) => !actions.some((y) => y.id === x.id)));
+    for (const e of a.events ?? []) events[e.name] = e;
+    Object.assign(phases, a.phases ?? {});
+    Object.assign(interrupts, a.interrupts ?? {});
   }
   ctx.hooks = makeHooks(table, active, POINTS);
   return ctx;

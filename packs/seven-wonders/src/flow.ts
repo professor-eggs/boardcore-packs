@@ -11,32 +11,32 @@ import type { AddOn } from "./hooks";
 
 export interface PhaseDef {
   /** Seats still to choose. */
-  actors(s: State, ctx: Flow): SeatId[];
-  prompt(s: State, seat: SeatId, partial: readonly string[], ctx: Flow): Prompt | null;
+  readonly actors: (s: State, ctx: Flow) => SeatId[];
+  readonly prompt: (s: State, seat: SeatId, partial: readonly string[], ctx: Flow) => Prompt | null;
   /** Runs once every actor has chosen (their paths are in s.picks). */
-  resolve(s: State, ctx: Flow, rng: Rng): State;
+  readonly resolve: (s: State, ctx: Flow, rng: Rng) => State;
   /** Runs after the resolution's interrupts and end of turn: where the game goes next. */
-  next(s: State, ctx: Flow, rng: Rng): State;
+  readonly next: (s: State, ctx: Flow, rng: Rng) => State;
 }
 
 export interface InterruptDef {
   /** null: nothing to decide (auto runs instead). */
-  prompt(s: State, seat: SeatId, partial: readonly string[], data: unknown, ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: readonly string[], data: unknown, ctx: Ctx, rng: Rng): State;
-  auto(s: State, seat: SeatId, data: unknown, ctx: Ctx, rng: Rng): State;
+  readonly prompt: (s: State, seat: SeatId, partial: readonly string[], data: unknown, ctx: Ctx) => Prompt | null;
+  readonly apply: (s: State, seat: SeatId, action: readonly string[], data: unknown, ctx: Ctx, rng: Rng) => State;
+  readonly auto: (s: State, seat: SeatId, data: unknown, ctx: Ctx, rng: Rng) => State;
 }
 
 export interface SevenAddOn extends AddOn {
-  phases?: { [id: string]: PhaseDef };
-  interrupts?: { [kind: string]: InterruptDef };
+  readonly phases?: { readonly [id: string]: PhaseDef };
+  readonly interrupts?: { readonly [kind: string]: InterruptDef };
 }
 
 export interface Flow extends Ctx {
-  phases: { [id: string]: PhaseDef };
-  interrupts: { [kind: string]: InterruptDef };
+  readonly phases: { readonly [id: string]: PhaseDef };
+  readonly interrupts: { readonly [kind: string]: InterruptDef };
 }
 
-export function makeFlow(ctx: Ctx, table: { [id: string]: SevenAddOn }, active: readonly string[]): Flow {
+export function makeFlow(ctx: Ctx, table: { readonly [id: string]: SevenAddOn }, active: readonly string[]): Flow {
   const phases: { [id: string]: PhaseDef } = { start: startPhase, turn: turnPhase, lastCard: lastCardPhase };
   const interrupts: { [kind: string]: InterruptDef } = { discardBuild, loss: payLoss };
   for (const id of active) {
@@ -134,37 +134,41 @@ const handPrompt = (s: State, seat: SeatId, partial: readonly string[], f: Flow,
 /** Plays every pick: payments first, then the cards, then their immediate effects (base rule: coins gained
  *  this turn can't pay for this turn). */
 export function resolveHands(s: State, seats: readonly SeatId[], f: Flow, rng: Rng): State {
-  const done: { seat: SeatId; key: string; way: Way; item: Item | null; effs: Eff[] }[] = [];
+  const done: { seat: SeatId; key: string; way: Way }[] = [];
   for (const seat of seats) {
     const path = s.picks[seat];
     if (!path) continue;
     const i = Number(String(path[0]).slice(2));
     const key = s.players[seat]!.hand[i]!;
     const way = cardWays(s, seat, key, f, true).find((w) => w.id === path[1])!;
-    done.push({ seat, key, way, item: null, effs: [] });
+    done.push({ seat, key, way });
   }
+  const played: { seat: SeatId; item: Item | null; effs: readonly Eff[] }[] = [];
   for (const d of done) {
+    let item: Item | null = null;
+    let effs: readonly Eff[] = [];
     const path = s.picks[d.seat]!;
     s = pay(s, d.seat, d.way.coins, chosenPlan(d.way, path.slice(1)));
     s = setP(s, d.seat, (p) => ({ ...p, hand: p.hand.filter((_, j) => j !== Number(String(path[0]).slice(2))) }));
     const def = defOf(d.key);
     if (d.way.id === "build" || d.way.id === "olympia") {
       s = setP(s, d.seat, (p) => ({ ...p, cards: [...p.cards, d.key], freeAge: d.way.id === "olympia" ? s.age : p.freeAge }));
-      d.item = { type: "card", name: def.name, age: def.age, color: def.color, ...(d.way.free ? { free: d.way.free } : {}) };
-      d.effs = def.eff;
+      item = { type: "card", name: def.name, age: def.age, color: def.color, ...(d.way.free ? { free: d.way.free } : {}) };
+      effs = def.eff;
       s = { ...s, log: [...s.log, `${d.seat} builds ${def.name}${d.way.free ? ` (free: ${d.way.free})` : ""}.`] };
     } else if (d.way.id.startsWith("wonder")) {
       const p = s.players[d.seat]!;
       const st = d.way.id.includes(":") ? Number(d.way.id.slice(7)) : p.built.length;
       s = setP(s, d.seat, (pp) => ({ ...pp, built: [...pp.built, st], stageCards: [...pp.stageCards, d.key] }));
-      d.item = { type: "stage", name: `${p.wonder} stage ${st + 1}`, age: s.age, color: "wonder" };
-      d.effs = stageEffects(s, d.seat, st, f);
+      item = { type: "stage", name: `${p.wonder} stage ${st + 1}`, age: s.age, color: "wonder" };
+      effs = stageEffects(s, d.seat, st, f);
       s = { ...s, log: [...s.log, `${d.seat} builds stage ${st + 1} of ${p.wonder}.`] };
     } else {
       s = { ...s, discard: [...s.discard, d.key], log: [...s.log, `${d.seat} discards a card for 3 coins.`] };
     }
+    played.push({ seat: d.seat, item, effs });
   }
-  for (const d of done) {
+  for (const d of played) {
     if (d.item) s = built(s, d.seat, d.effs, d.item, f, rng);
     else s = gain(s, d.seat, 3);
   }

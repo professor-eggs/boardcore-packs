@@ -3,12 +3,12 @@ import type { Handlers } from "./hooks";
 import type { ActionDef, Ctx, EventDef, InterruptDef, PhaseDef } from "./engine";
 
 export interface PandemicAddOn {
-  id: string;
-  requires?: string[];
+  readonly id: string;
+  readonly requires?: readonly string[];
   /** Hook handlers; a function when they need the game's context (to place cubes, say). */
-  handlers: Handlers | ((ctx: Ctx) => Handlers);
-  actions?: ActionDef[];
-  events?: EventDef[];
-  phases?: { [id: string]: PhaseDef };
-  interrupts?: { [kind: string]: InterruptDef };
+  readonly handlers: Handlers | ((ctx: Ctx) => Handlers);
+  readonly actions?: readonly ActionDef[];
+  readonly events?: readonly EventDef[];
+  readonly phases?: { readonly [id: string]: PhaseDef };
+  readonly interrupts?: { readonly [kind: string]: InterruptDef };
 }
