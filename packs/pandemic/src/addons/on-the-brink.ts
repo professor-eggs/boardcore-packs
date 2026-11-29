@@ -130,9 +130,20 @@ function rvdSteps(s: State, rest: readonly string[]) {
   const chosen = rest.filter((x) => x !== "done").map(String);
   if (rest.includes("done") || chosen.length >= 5) return null;
   const last = chosen.length ? CITY_NAMES.indexOf(chosen[chosen.length - 1]!) : 0;
-  const options = CITY_NAMES.filter((x, i) => i >= last && cubesIn(s, x, c) > chosen.filter((y) => y === x).length).map((x) => opt(x, `${x} (${cubesIn(s, x, c)})`));
+  const options = CITY_NAMES.filter((x, i) => i >= last && cubesIn(s, x, c) > chosen.filter((y) => y === x).length).map((x) => opt(x, `${x} (${cubesIn(s, x, c)})`, rvdCanFinish(s, c, [...chosen, x]) ? null : "the chosen cities could not then all be connected"));
   if (chosen.length) options.unshift(opt("done", `Done (${chosen.length} cube${chosen.length === 1 ? "" : "s"})`, rvdValid(chosen) ? null : "each city must be connected to another chosen city"));
   return pick(`Remove ${c} cube ${chosen.length + 1} of up to 5`, options);
+}
+/**
+ * Whether the cubes chosen so far (in map order) are a valid choice, or can become one with up to 5 in all: a repeat
+ * of a city changes nothing, so only cities later in map order are tried. So a city whose cube would leave no valid
+ * way to finish is shown disabled, and no path dead-ends at a "done" that can't be taken.
+ */
+function rvdCanFinish(s: State, c: string, chosen: readonly string[]): boolean {
+  if (rvdValid(chosen)) return true;
+  if (chosen.length >= 5) return false;
+  const last = CITY_NAMES.indexOf(chosen[chosen.length - 1] ?? "");
+  return CITY_NAMES.some((y, i) => i > last && cubesIn(s, y, c) > 0 && rvdCanFinish(s, c, [...chosen, y]));
 }
 /** Every affected city is connected to another affected city, unless only one city is affected. */
 const rvdValid = (chosen: readonly string[]) => { const cities = [...new Set(chosen)]; return cities.length === 1 || cities.every((x) => cities.some((y) => y !== x && (ADJ[x] ?? []).includes(y))); };

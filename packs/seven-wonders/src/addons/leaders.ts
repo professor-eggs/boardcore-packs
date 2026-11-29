@@ -52,9 +52,12 @@ function leaderWays(s: State, seat: SeatId, name: string, ctx: Ctx, extra: boole
 function leaderPrompt(s: State, seat: SeatId, partial: readonly string[], ctx: Ctx, extra: boolean) {
   const hand = s.players[seat]!.leaderHand;
   if (partial.length === 0) {
-    const options = hand.map((l, i) => opt(`l:${i}`, `${l}: ${leaderText(l)}`));
-    if (extra) options.push(opt("skip", "Recruit no one"));
-    return { kind: "pick" as const, label: extra ? "Rome: put an extra leader into play" : `Recruitment for Age ${s.age}: choose a leader card`, options };
+    // Rome's extra leader can only be recruited: one the seat can't afford is shown disabled.
+    const options = hand.map((l, i) => opt(`l:${i}`, `${l}: ${leaderText(l)}`, extra && leaderCost(s, seat, l, ctx) > (s.players[seat]?.coins ?? 0) ? "not enough coins" : undefined));
+    return {
+      kind: "pick" as const, label: extra ? "Rome: put an extra leader into play" : `Recruitment for Age ${s.age}: choose a leader card`,
+      options: extra ? [...options, opt("skip", "Recruit no one")] : options,
+    };
   }
   if (partial[0] === "skip") return null;
   const name = hand[Number(String(partial[0]).slice(2))];

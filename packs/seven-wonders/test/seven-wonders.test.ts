@@ -176,6 +176,21 @@ describe("seven wonders: Rome B's extra leader", () => {
       expect(pack.status(playOut(s, 5)).outcome).toBeDefined();
     }
   });
+  it("shows a leader the seat can't afford disabled: it can only be recruited", () => {
+    let s = start(5, { leaders: true, leaderPromos: true, sideB: true });
+    const r = rngOf(3);
+    for (let seat = pack.status(s).actors[0]; seat !== undefined && !(s.phase === "turn" && s.age === 1); seat = pack.status(s).actors[0]) {
+      s = pack.apply(s, seat, randomPath(s, seat, r), r).state;
+    }
+    const x = "red";
+    const p = s.players[x];
+    if (!p) throw new Error("red has no city");
+    s = { ...s, phase: "interrupt", after: "turn", pending: [{ seat: x, kind: "extraLeader", data: null }] };
+    s = { ...s, players: { ...s.players, [x]: { ...p, leaders: [], leaderHand: ["Caesar"], coins: 0 } } };
+    const opts = pack.choices(s, x, [])?.options ?? [];
+    expect(opts.map((o) => [o.id, o.disabled ?? null])).toEqual([["l:0", "not enough coins"], ["skip", null]]);
+    expect(() => pack.apply(s, x, ["l:0", "recruit"], r)).toThrow(/not a legal action/);
+  });
 });
 
 describe("seven wonders: a partial path that isn't option ids", () => {

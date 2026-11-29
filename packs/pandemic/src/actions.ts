@@ -41,6 +41,14 @@ const moveAction = (kind: "drive" | "direct" | "charter" | "shuttle", word: stri
   apply: (s, seat, rest, ctx) => doMove(s, seat, seat, kind, String(rest[0]), ctx),
 });
 
+/**
+ * An option whose next step offers one choice per reason: enabled while some choice is (a null reason), else
+ * disabled with the reason they share, or `general` when they differ. So an enabled option never leads to a
+ * prompt with every choice disabled.
+ */
+const noneFree = (whys: readonly (string | null)[], general: string): string | null =>
+  whys.includes(null) ? null : whys.every((w) => w === whys[0]) ? whys[0] ?? general : general;
+
 /** The Dispatcher moves any pawn (his own too) to a city with another pawn; another player's pawn as if it were his own. */
 const dispatchKinds = (seat: SeatId, pawn: SeatId) => (pawn === seat ? ["join"] : ["drive", "direct", "charter", "shuttle", "join"]);
 /** Why the Dispatcher can't move this pawn now, or null. */
@@ -158,9 +166,7 @@ export const BASE_ACTIONS: ActionDef[] = [
     id: "dispatch", cost: 1,
     check(s, seat, ctx) {
       if (!hasRole(s, seat, "Dispatcher") || s.players.length < 2) return "hide";
-      // Offered only when some pawn can move; when none can, with the reason they share (or a general one).
-      const whys = s.players.map((x) => dispatchWhy(s, seat, x, ctx));
-      return whys.includes(null) ? null : whys.every((w) => w === whys[0]) ? whys[0] ?? null : "no pawn can be moved";
+      return noneFree(s.players.map((x) => dispatchWhy(s, seat, x, ctx)), "no pawn can be moved");
     },
     label: () => "Dispatch a pawn",
     steps(s, seat, rest, ctx) {
@@ -211,7 +217,7 @@ const anyTime = (s: State) => (s.outcome ? "hide" : null);
 
 export const BASE_EVENTS: EventDef[] = [
   {
-    name: "Airlift", check: anyTime,
+    name: "Airlift", check: (s, _seat, ctx) => anyTime(s) ?? noneFree(s.players.map((x) => canLeave(s, x, ctx)), "no pawn can be airlifted"),
     steps(s, _seat, rest, ctx) {
       if (rest.length === 0) return pick("Airlift whose pawn", s.players.map((x) => opt(x, `${x} in ${here(s, x)}`, canLeave(s, x, ctx))));
       // Only a player's pawn was offered: any other step leads to no prompt.
@@ -321,7 +327,7 @@ export function actionOptions(s: State, seat: SeatId, ctx: Ctx): Prompt["options
     const why = a.check(s, seat, ctx);
     if (why === "hide") return [];
     const need = a.cost > s.actionsLeft ? "no actions left" : null;
-    return [opt(a.id, a.label(s, seat), why ?? need)];
+    return [opt(a.id, a.label(s, seat), need ?? why)];
   });
 }
 
