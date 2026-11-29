@@ -15,6 +15,13 @@ export const CITIES: { readonly [name: string]: Color } = {
   "Osaka": "red", "Seoul": "red", "Shanghai": "red", "Sydney": "red", "Taipei": "red", "Tokyo": "red",
 };
 
+/** An infection card's colour: the card is a city (a special infection card is resolved by a hook first). */
+export function cityColor(card: string): Color {
+  const c = Object.hasOwn(CITIES, card) ? CITIES[card] : undefined;
+  if (c === undefined) throw new Error(`${card} is not a city`);
+  return c;
+}
+
 const EDGES: readonly [string, string][] = [
   ["Atlanta", "Chicago"], ["Atlanta", "Washington"], ["Atlanta", "Miami"],
   ["Chicago", "San Francisco"], ["Chicago", "Los Angeles"], ["Chicago", "Mexico City"], ["Chicago", "Montreal"],

@@ -1,6 +1,6 @@
 // Pandemic (base game) with On the Brink: new roles and events, Virulent Strain, Mutation and the
 // Bio-Terrorist, each a switchable add-on. Mechanics only. Rules summary and gaps: ../README.md.
-import { definePack, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
+import { definePack, isJsonObject, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { CITIES, CITY_NAMES, RATES } from "./data";
 import { act, actors, prompt, settle } from "./actions";
 import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type EventDef, type InterruptDef, type Opts, type PandemicAddOnBase, type PandemicHooks, type PhaseDef, type State } from "./engine";
@@ -15,6 +15,11 @@ import { lab } from "./addons/lab";
 
 const ADDONS: { [id: string]: PandemicAddOn } = { base, onTheBrink, virulentStrain, mutation, bioterrorist, lab };
 const ORDER = ["onTheBrink", "virulentStrain", "mutation", "bioterrorist"] as const;
+
+/** A view field read as text, a list of text or a number (null, empty or 0 when it is another value). */
+const text = (j: Json | undefined): string | null => (typeof j === "string" ? j : null);
+const texts = (j: Json | undefined): readonly string[] => (typeof j === "object" && j !== null && !isJsonObject(j) ? j.filter((x) => typeof x === "string") : []);
+const num = (j: Json | undefined): number => (typeof j === "number" ? j : 0);
 
 /** Stands in for the hooks while the add-on table is built: handlers capture the context, not the hooks. */
 const unbound = (): never => { throw new Error("hooks used before the add-ons are bound"); };
@@ -155,10 +160,17 @@ export default definePack<State, View>({
       const cubes = Object.entries(v.cubes).map(([c, m]) => `${c} ${Object.entries(m).map(([k, n]) => `${n} ${k}`).join(" ")}`);
       parts.push(`Cubes: ${cubes.join("; ") || "none"}.`);
       parts.push(`Supply: ${Object.entries(v.supply).map(([k, n]) => `${k} ${n}`).join(", ")}. Player deck ${v.playerDeck}, infection deck ${v.infectionDeck}.`);
-      const bt = v.extra.bioterrorist as { seat: string; city: string | null; sighting: string | null; hand: string[]; handSize: number } | undefined;
-      if (bt) parts.push(`Bio-Terrorist (${bt.seat}): ${bt.city ? `in ${bt.city}` : "hidden"}${bt.sighting ? `, last sighted in ${bt.sighting}` : ""}, ${bt.handSize} cards${bt.hand.length ? ` (your hand: ${bt.hand.join(", ")})` : ""}.`);
-      const vs = v.extra.virulentStrain as { color: string | null; active: string[] } | undefined;
-      if (vs?.color) parts.push(`Virulent strain: ${vs.color}${vs.active.length ? ` (${vs.active.join(", ")})` : ""}.`);
+      // The add-ons' view fields (bioterrorist.ts, virulent-strain.ts), read back from the merged extra.
+      const bt = v.extra.bioterrorist;
+      if (bt !== undefined && isJsonObject(bt)) {
+        const city = text(bt.city), sighting = text(bt.sighting), hand = texts(bt.hand);
+        parts.push(`Bio-Terrorist (${text(bt.seat) ?? ""}): ${city ? `in ${city}` : "hidden"}${sighting ? `, last sighted in ${sighting}` : ""}, ${num(bt.handSize)} cards${hand.length ? ` (your hand: ${hand.join(", ")})` : ""}.`);
+      }
+      const vs = v.extra.virulentStrain;
+      if (vs !== undefined && isJsonObject(vs)) {
+        const color = text(vs.color), active = texts(vs.active);
+        if (color) parts.push(`Virulent strain: ${color}${active.length ? ` (${active.join(", ")})` : ""}.`);
+      }
       if (v.log.length) parts.push(`Last: ${v.log.join(" ")}`);
       return parts.join(" ");
     },
