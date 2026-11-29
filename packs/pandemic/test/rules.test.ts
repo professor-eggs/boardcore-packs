@@ -160,6 +160,10 @@ describe("on the brink roles and events", () => {
     expect(ids(s, "blue")).toContain("ev:Rapid Vaccine Deployment");
     const bad = pack.choices(s, "blue", ["ev:Rapid Vaccine Deployment", "Atlanta", "Paris"])!.options.find((o) => o.id === "done")!;
     expect(bad.disabled).toBeTruthy();
+    // A cube that would leave no connected way to finish isn't offered: no path ends at a "done" that can't be taken.
+    expect(ids(s, "blue", ["ev:Rapid Vaccine Deployment", "Atlanta"])).toEqual(["done"]);
+    expect(pack.choices(s, "blue", ["ev:Rapid Vaccine Deployment", "Atlanta"])?.options.find((o) => o.id === "Paris")?.disabled).toMatch(/connected/);
+    expect(ids(s, "blue", ["ev:Rapid Vaccine Deployment", "London"])).toEqual(["done", "Paris"]);
     const deck = s.playerDeck.length;
     s = go(s, "blue", "ev:Rapid Vaccine Deployment", "London", "Paris", "Paris", "done");
     expect(s.log.join(" ")).toMatch(/3 blue cubes removed \(London, Paris\)/);
@@ -237,6 +241,32 @@ describe("virulent strain", () => {
     s = go(s, "red", "treat", "blue");
     expect(ids(s, "red")).toContain("drive");
     expect(ids(s, "red", ["ev:Airlift"])).toContain("blue");
+  });
+  it("Government Interference: Dispatch is shown disabled when no pawn may move", () => {
+    let s = withStrain(vs(2), ["Government Interference"]);
+    s = pl({ ...s, cubes: { Atlanta: { blue: 2 } }, supply: { ...s.supply, blue: 22 } }, "red", { role: "Dispatcher" });
+    const dispatch = () => pack.choices(s, "red", [])!.options.find((o) => o.id === "dispatch")!;
+    expect(dispatch().disabled).toMatch(/Government Interference/);
+    expect(pack.choices(s, "red", ["dispatch"])!.options.every((o) => o.disabled)).toBe(true);
+    expect(() => go(s, "red", "dispatch", "blue", "drive", "Chicago")).toThrow(/not a legal action/);
+    s = go(s, "red", "treat", "blue");
+    expect(dispatch().disabled).toBeUndefined();
+    expect(ids(s, "red", ["dispatch"])).toEqual(["blue"]);
+  });
+  it("Government Interference: Airlift is shown disabled when no pawn may leave, so its holder isn't stuck acting", () => {
+    let s = withStrain(vs(2), ["Government Interference"]);
+    s = pl({ ...s, cubes: { Atlanta: { blue: 2 } }, supply: { ...s.supply, blue: 22 } }, "blue", { hand: ["event:Airlift"] });
+    expect(pack.status(s).actors).toEqual(["red"]);
+    s = pl(s, "red", { hand: ["event:Airlift"] });
+    expect(pack.choices(s, "red", [])?.options.find((o) => o.id === "ev:Airlift")?.disabled).toMatch(/Government Interference/);
+    s = go(s, "red", "treat", "blue");
+    expect(ids(s, "red")).toContain("ev:Airlift");
+    expect(pack.status(s).actors).toEqual(["red", "blue"]);
+  });
+  it("with no actions left, an action says so first", () => {
+    let s = withStrain(vs(2), ["Government Interference"]);
+    s = pl({ ...s, cubes: { Atlanta: { blue: 2 } }, supply: { ...s.supply, blue: 22 }, actionsLeft: 0 }, "red", { role: "Dispatcher" });
+    expect(pack.choices(s, "red", [])?.options.find((o) => o.id === "dispatch")?.disabled).toBe("no actions left");
   });
   it("Rate Effect: one more infection card when a strain city came up", () => {
     let s = withStrain(vs(3), ["Rate Effect"]);
