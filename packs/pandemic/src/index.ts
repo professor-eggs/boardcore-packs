@@ -1,6 +1,6 @@
 // Pandemic (base game) with On the Brink: new roles and events, Virulent Strain, Mutation and the
 // Bio-Terrorist, each a switchable add-on. Mechanics only. Rules summary and gaps: ../README.md.
-import { definePack, type Action, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
+import { definePack, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { CITIES, CITY_NAMES, RATES } from "./data";
 import { act, actors, prompt, settle } from "./actions";
 import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type Opts, type State } from "./engine";
@@ -39,9 +39,8 @@ function ctxOf(active: readonly string[]): Ctx {
 const ctxFor = (s: State) => ctxOf(["base", ...s.addons]);
 
 /** A hand is shown to its owner, or to all with open hands; otherwise only its size. */
-interface PlayerView { [k: string]: Json; role: string; city: string; hand: string[]; handSize: number; stored: string | null }
-interface View {
-  [k: string]: Json;
+type PlayerView = { role: string; city: string; hand: string[]; handSize: number; stored: string | null };
+type View = Frozen<{
   viewer: Viewer;
   addons: string[];
   openHands: boolean;
@@ -63,15 +62,15 @@ interface View {
   infectionDiscard: string[];
   actors: SeatId[];
   log: string[];
-  outcome: Json;
+  outcome: { winners: SeatId[]; text: string } | null;
   extra: { [k: string]: Json };
-}
+}>;
 
 function viewOf(s: State, viewer: Viewer): View {
   const ctx = ctxFor(s);
   const extra: { [k: string]: Json } = {};
   for (const x of ctx.hooks.collect<{ [k: string]: Json }>("view", s, viewer)) Object.assign(extra, x);
-  const cubes: View["cubes"] = {};
+  const cubes: { [city: string]: { [c: string]: number } } = {};
   for (const [c, m] of Object.entries(s.cubes)) { const k = Object.entries(m).filter(([, n]) => n > 0); if (k.length) cubes[c] = Object.fromEntries(k); }
   return {
     viewer, addons: s.addons, openHands: s.openHands, phase: s.phase, current: cur(s), actionsLeft: s.actionsLeft, players: s.players,
@@ -141,7 +140,7 @@ export default definePack<State, View>({
       "raise the infection rate and reshuffle), then infect cities one card at a time. 8 outbreaks, an empty cube supply or too few player cards " +
       "to draw loses; four cures win at once.",
     state(v) {
-      const parts = [v.outcome ? `Game over: ${(v.outcome as { text: string }).text}.` : `${v.current}'s turn (${v.phase}${v.phase === "actions" ? `, ${v.actionsLeft} left` : ""}).`];
+      const parts = [v.outcome ? `Game over: ${v.outcome.text}.` : `${v.current}'s turn (${v.phase}${v.phase === "actions" ? `, ${v.actionsLeft} left` : ""}).`];
       parts.push(`Outbreaks ${v.outbreaks}/8, infection rate ${v.infectionRate}, cured: ${v.cured.join(", ") || "none"}${v.eradicated.length ? `, eradicated: ${v.eradicated.join(", ")}` : ""}.`);
       parts.push(`Research stations: ${v.stations.join(", ")}.`);
       for (const x of v.players) {

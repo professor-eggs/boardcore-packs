@@ -3,12 +3,13 @@ import type { Action, Prompt, Rng, SeatId, Step } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, CITY_NAMES, MAX_STATIONS } from "./data";
 import {
   beginDraw, beginInfect, cardLabel, checkHands, checkWin, cityOf, cur, cure, cureCost, discardFrom, finishEpidemic, hasRole, infectOne, isCity,
-  isEpidemicCard, isEvent, movePawn, canLeave, opt, pawnsIn, removeCubes, say, setPl, startEpidemic, touch,
+  isEpidemicCard, isEvent, movePawn, canLeave, opt, ownEntry, pawnsIn, removeCubes, say, setPl, startEpidemic, touch,
   type ActionDef, type Ctx, type EventDef, type InterruptDef, type State,
 } from "./engine";
 
 const cityCards = (s: State, seat: SeatId) => s.pl[seat]!.hand.filter(isCity);
-const here = (s: State, seat: SeatId) => s.pl[seat]!.city;
+/** A pawn's city; "" for a seat with no pawn (a step can name any key: "constructor" must not resolve). */
+const here = (s: State, seat: SeatId) => ownEntry(s.pl, seat)?.city ?? "";
 const pick = (label: string, options: Prompt["options"]): Prompt | null => (options.length ? { kind: "pick", label, options } : null);
 const used = (s: State, seat: SeatId, flag: string) => s.pl[seat]!.used.includes(flag);
 export const markUsed = (s: State, seat: SeatId, flag: string) => setPl(s, seat, (p) => ({ ...p, used: [...p.used, flag] }));
@@ -42,9 +43,9 @@ const moveAction = (kind: "drive" | "direct" | "charter" | "shuttle", word: stri
 });
 
 /** Station placement, removing one when all six are out. */
-const stationSteps = (s: State, rest: string[], _city: string): Prompt | null =>
+const stationSteps = (s: State, rest: readonly string[], _city: string): Prompt | null =>
   s.stations.length >= MAX_STATIONS && rest.length === 0 ? pick("All research stations are out: move one", s.stations.map((c) => opt(`rm:${c}`, `Move the one in ${c}`))) : null;
-export const putStation = (s: State, city: string, rest: string[]): State => {
+export const putStation = (s: State, city: string, rest: readonly string[]): State => {
   const rm = rest.find((x) => String(x).startsWith("rm:"));
   const stations = rm ? s.stations.filter((c) => c !== String(rm).slice(3)) : s.stations;
   return say({ ...s, stations: [...stations, city] }, `A research station goes up in ${city}.`);
@@ -55,7 +56,7 @@ export const putStation = (s: State, city: string, rest: string[]): State => {
  * `mustOne`, at least one chosen card must pass it. Returns null when the choice is complete, or when every
  * eligible card is needed (no choice to make).
  */
-export function pickCards(eligible: string[], need: number, chosen: string[], label: string, mustOne?: (k: string) => boolean): Prompt | null {
+export function pickCards(eligible: readonly string[], need: number, chosen: readonly string[], label: string, mustOne?: (k: string) => boolean): Prompt | null {
   if (chosen.length >= need || (chosen.length === 0 && eligible.length === need)) return null;
   const last = chosen.length ? eligible.indexOf(String(chosen[chosen.length - 1])) : -1;
   const has = !mustOne || chosen.some((k) => mustOne(String(k)));
@@ -71,21 +72,19 @@ export function pickCards(eligible: string[], need: number, chosen: string[], la
 }
 
 /** The cards picked by pickCards (all eligible ones when there was no choice). */
-export const pickedCards = (eligible: string[], need: number, chosen: string[]) => (chosen.length ? chosen.map(String) : eligible.slice(0, need));
+export const pickedCards = (eligible: readonly string[], need: number, chosen: readonly string[]) => (chosen.length ? chosen.map(String) : eligible.slice(0, need));
 
 /** Whether `need` cards can be chosen with at least one passing `mustOne`. */
-export const canPick = (eligible: string[], need: number, mustOne?: (k: string) => boolean) => eligible.length >= need && (!mustOne || eligible.some(mustOne));
+export const canPick = (eligible: readonly string[], need: number, mustOne?: (k: string) => boolean) => eligible.length >= need && (!mustOne || eligible.some(mustOne));
 
 const cureCards = (s: State, seat: SeatId, c: string) => cityCards(s, seat).filter((k) => CITIES[cityOf(k)] === c);
 
 export function shareOptions(s: State, seat: SeatId): Prompt["options"] {
   const city = here(s, seat);
-  const out: Prompt["options"] = [];
-  for (const o of pawnsIn(s, city).filter((x) => x !== seat)) {
-    for (const k of cityCards(s, seat)) if (cityOf(k) === city || hasRole(s, seat, "Researcher")) out.push(opt(`give:${o}:${k}`, `Give ${cityOf(k)} to ${o}`));
-    for (const k of cityCards(s, o)) if (cityOf(k) === city || hasRole(s, o, "Researcher")) out.push(opt(`take:${o}:${k}`, `Take ${cityOf(k)} from ${o}`));
-  }
-  return out;
+  return pawnsIn(s, city).filter((x) => x !== seat).flatMap((o) => [
+    ...cityCards(s, seat).filter((k) => cityOf(k) === city || hasRole(s, seat, "Researcher")).map((k) => opt(`give:${o}:${k}`, `Give ${cityOf(k)} to ${o}`)),
+    ...cityCards(s, o).filter((k) => cityOf(k) === city || hasRole(s, o, "Researcher")).map((k) => opt(`take:${o}:${k}`, `Take ${cityOf(k)} from ${o}`)),
+  ]);
 }
 
 export const BASE_ACTIONS: ActionDef[] = [
@@ -292,12 +291,12 @@ export function eventOptions(s: State, seat: SeatId, ctx: Ctx): Prompt["options"
   });
 }
 
-export function eventSteps(s: State, seat: SeatId, partial: string[], ctx: Ctx): Prompt | null {
-  const def = ctx.events[String(partial[0]).slice(3)];
+export function eventSteps(s: State, seat: SeatId, partial: readonly string[], ctx: Ctx): Prompt | null {
+  const def = ownEntry(ctx.events, String(partial[0]).slice(3));
   return def ? def.steps(s, seat, partial.slice(1), ctx) : null;
 }
 
-export function playEvent(s: State, seat: SeatId, action: string[], ctx: Ctx, rng: Rng): State {
+export function playEvent(s: State, seat: SeatId, action: readonly string[], ctx: Ctx, rng: Rng): State {
   const name = String(action[0]).slice(3);
   const card = `event:${name}`;
   const p = s.pl[seat]!;
@@ -310,14 +309,12 @@ export function playEvent(s: State, seat: SeatId, action: string[], ctx: Ctx, rn
 export const eventHolders = (s: State, ctx: Ctx) => s.players.filter((x) => eventOptions(s, x, ctx).some((o) => !o.disabled));
 
 export function actionOptions(s: State, seat: SeatId, ctx: Ctx): Prompt["options"] {
-  const out: Prompt["options"] = [];
-  for (const a of ctx.actions) {
+  return ctx.actions.flatMap((a) => {
     const why = a.check(s, seat, ctx);
-    if (why === "hide") continue;
+    if (why === "hide") return [];
     const need = a.cost > s.actionsLeft ? "no actions left" : null;
-    out.push(opt(a.id, a.label(s, seat), why ?? need));
-  }
-  return out;
+    return [opt(a.id, a.label(s, seat), why ?? need)];
+  });
 }
 
 // ---- The loop ---------------------------------------------------------------------------------------------
@@ -339,7 +336,7 @@ const WINDOW_TEXT: { [phase: string]: [string, string, string] } = {
   drawWindow: ["continue", "Resolve the next drawn card", "Between the drawn cards"],
 };
 
-export function prompt(s: State, seat: SeatId, partial: Step[], ctx: Ctx): Prompt | null {
+export function prompt(s: State, seat: SeatId, partial: readonly Step[], ctx: Ctx): Prompt | null {
   // Every prompt of this pack is a pick, so a step is an option id. The engine checks an action's steps against
   // the prompts before `apply`, but a host passes a partial path to `choices` as it came: one holding a step that
   // isn't a string leads to no prompt.
@@ -372,7 +369,7 @@ export function prompt(s: State, seat: SeatId, partial: Step[], ctx: Ctx): Promp
   return ph ? ph.prompt(s, seat, partial, ctx) : null;
 }
 
-const validPath = (s: State, seat: SeatId, path: Action, ctx: Ctx): path is string[] => {
+const validPath = (s: State, seat: SeatId, path: Action, ctx: Ctx): path is readonly string[] => {
   for (let i = 0; i <= path.length; i++) {
     const p = prompt(s, seat, path.slice(0, i), ctx);
     if (i === path.length) return p === null && i > 0;

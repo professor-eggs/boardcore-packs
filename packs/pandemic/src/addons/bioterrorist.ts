@@ -21,7 +21,7 @@ const withExt = (s: State, e: Partial<Ext>): State => ({ ...s, ext: { ...s.ext, 
 /** On the board: in a city with a player (or captured, on a role card). */
 const spotted = (s: State) => { const e = ext(s); return e.city !== null && (e.captured || s.players.some((x) => s.pl[x]!.city === e.city)); };
 const note = (s: State, line: string) => withExt(s, { sheet: [...ext(s).sheet, `Turn ${ext(s).turn}: ${line}`] });
-const pick = (label: string, options: { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
+const pick = (label: string, options: readonly { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
 
 function btOptions(s: State) {
   const e = ext(s);
@@ -47,7 +47,7 @@ function btOptions(s: State) {
   return out;
 }
 
-function btSteps(s: State, partial: string[]) {
+function btSteps(s: State, partial: readonly string[]) {
   const e = ext(s);
   if (e.over) return partial.length ? null : pick(`Hand limit ${BT_HAND_LIMIT}: discard a card (no effect)`, [...new Set(e.hand)].map((c) => opt(c, c)));
   if (partial.length === 0) return pick(`Bio-Terrorist in ${e.city}${e.captured ? " (captured)" : ""}: ${e.left} action${e.left === 1 ? "" : "s"}${e.freeDrive && !e.captured ? " and the extra move" : ""}`, btOptions(s));
@@ -67,7 +67,7 @@ function discard(s: State, card: string): State {
   return withExt({ ...s, infDiscard: [...s.infDiscard, card] }, { hand: e.hand.filter((_, j) => j !== i) });
 }
 
-function btApply(s: State, action: string[], ctx: Ctx): State {
+function btApply(s: State, action: readonly string[], ctx: Ctx): State {
   const id = String(action[0]);
   const arg = action[1] === undefined ? "" : String(action[1]);
   s = touch(s);
@@ -162,7 +162,7 @@ export const bioterrorist: PandemicAddOn = {
       const e: Ext = { seat, city: null, hand, captured: false, out: false, left: 0, freeDrive: 0, used: {}, over: false, sighting: null, sheet: [], turn: 0 };
       return { ...s, ext: { ...s.ext, bioterrorist: e }, phase: "btStart" };
     },
-    betweenTurns: (q: string[], s: State) => (ext(s).out ? q : [...q, "bt"]),
+    betweenTurns: (q: readonly string[], s: State) => (ext(s).out ? q : [...q, "bt"]),
     // His budget for the turn he takes after this player's.
     turnStart: (s: State): State => (s.ext.bioterrorist ? withExt(s, { left: 2, freeDrive: 1, used: {}, turn: ext(s).turn + 1 }) : s),
     infectAlso: purpleFollows,

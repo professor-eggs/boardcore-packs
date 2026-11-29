@@ -215,3 +215,14 @@ describe("pandemic: a partial path that isn't option ids", () => {
     }
   });
 });
+
+describe("pandemic: a step naming a key of Object.prototype", () => {
+  it("resolves no event", () => {
+    const s = start(2);
+    const me = pack.status(s).actors[0]!;
+    for (const k of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(pack.choices(s, me, [`ev:${k}`])).toBeNull();
+      expect(() => pack.apply(s, me, [`ev:${k}`], rngOf(1))).toThrow(/not a legal action/);
+    }
+  });
+});

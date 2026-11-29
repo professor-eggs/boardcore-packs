@@ -11,18 +11,18 @@ import type { AddOn } from "./hooks";
 
 export interface PhaseDef {
   /** Seats still to choose. */
-  actors(s: State, ctx: Ctx): SeatId[];
-  prompt(s: State, seat: SeatId, partial: string[], ctx: Ctx): Prompt | null;
+  actors(s: State, ctx: Flow): SeatId[];
+  prompt(s: State, seat: SeatId, partial: readonly string[], ctx: Flow): Prompt | null;
   /** Runs once every actor has chosen (their paths are in s.picks). */
-  resolve(s: State, ctx: Ctx, rng: Rng): State;
+  resolve(s: State, ctx: Flow, rng: Rng): State;
   /** Runs after the resolution's interrupts and end of turn: where the game goes next. */
-  next(s: State, ctx: Ctx, rng: Rng): State;
+  next(s: State, ctx: Flow, rng: Rng): State;
 }
 
 export interface InterruptDef {
   /** null: nothing to decide (auto runs instead). */
-  prompt(s: State, seat: SeatId, partial: string[], data: unknown, ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: string[], data: unknown, ctx: Ctx, rng: Rng): State;
+  prompt(s: State, seat: SeatId, partial: readonly string[], data: unknown, ctx: Ctx): Prompt | null;
+  apply(s: State, seat: SeatId, action: readonly string[], data: unknown, ctx: Ctx, rng: Rng): State;
   auto(s: State, seat: SeatId, data: unknown, ctx: Ctx, rng: Rng): State;
 }
 
@@ -52,7 +52,7 @@ export function actors(s: State, f: Flow): SeatId[] {
   return f.phases[s.phase]?.actors(s, f) ?? [];
 }
 
-export function prompt(s: State, seat: SeatId, partial: Step[], f: Flow): Prompt | null {
+export function prompt(s: State, seat: SeatId, partial: readonly Step[], f: Flow): Prompt | null {
   // Every prompt of this pack is a pick, so a step is an option id. The engine checks an action's steps against
   // the prompts before `apply`, but a host passes a partial path to `choices` as it came: one holding a step that
   // isn't a string leads to no prompt.
@@ -122,7 +122,7 @@ export function settle(s: State, f: Flow, rng: Rng): State {
 
 // ---- Base phases -------------------------------------------------------------------------------------------
 
-const handPrompt = (s: State, seat: SeatId, partial: string[], f: Flow, label: string): Prompt | null => {
+const handPrompt = (s: State, seat: SeatId, partial: readonly string[], f: Flow, label: string): Prompt | null => {
   const p = s.players[seat]!;
   if (partial.length === 0) return { kind: "pick", label, options: p.hand.map((k, i) => opt(`c:${i}`, keyName(k))) };
   const i = Number(String(partial[0]).slice(2));
@@ -133,7 +133,7 @@ const handPrompt = (s: State, seat: SeatId, partial: string[], f: Flow, label: s
 
 /** Plays every pick: payments first, then the cards, then their immediate effects (base rule: coins gained
  *  this turn can't pay for this turn). */
-export function resolveHands(s: State, seats: SeatId[], f: Flow, rng: Rng): State {
+export function resolveHands(s: State, seats: readonly SeatId[], f: Flow, rng: Rng): State {
   const done: { seat: SeatId; key: string; way: Way; item: Item | null; effs: Eff[] }[] = [];
   for (const seat of seats) {
     const path = s.picks[seat];
@@ -175,9 +175,9 @@ const lastTurn = (s: State) => s.seats.every((x) => s.players[x]!.hand.length <=
 
 export const turnPhase: PhaseDef = {
   actors: (s) => s.seats.filter((x) => s.picks[x] === null && s.players[x]!.hand.length > 0),
-  prompt: (s, seat, partial, f) => handPrompt(s, seat, partial, f as Flow, `Age ${s.age}, turn ${s.turn}: choose a card`),
+  prompt: (s, seat, partial, f) => handPrompt(s, seat, partial, f, `Age ${s.age}, turn ${s.turn}: choose a card`),
   resolve(s, f, rng) {
-    s = resolveHands(s, s.seats, f as Flow, rng);
+    s = resolveHands(s, s.seats, f, rng);
     if (lastTurn(s)) s = discardLast(s, s.seats.filter((x) => !has(s, x, f, "lastCard")));
     return s;
   },
@@ -197,12 +197,12 @@ export const startPhase: PhaseDef = {
 
 export const lastCardPhase: PhaseDef = {
   actors: (s, f) => s.seats.filter((x) => s.picks[x] === null && s.players[x]!.hand.length === 1 && has(s, x, f, "lastCard")),
-  prompt: (s, seat, partial, f) => handPrompt(s, seat, partial, f as Flow, "Babylon: play your last card"),
-  resolve: (s, f, rng) => resolveHands(s, s.seats, f as Flow, rng),
-  next: (s, f, rng) => endAge(discardLast(s, s.seats), f as Flow, rng),
+  prompt: (s, seat, partial, f) => handPrompt(s, seat, partial, f, "Babylon: play your last card"),
+  resolve: (s, f, rng) => resolveHands(s, s.seats, f, rng),
+  next: (s, f, rng) => endAge(discardLast(s, s.seats), f, rng),
 };
 
-function discardLast(s: State, seats: SeatId[]): State {
+function discardLast(s: State, seats: readonly SeatId[]): State {
   for (const x of seats) {
     const h = s.players[x]!.hand;
     if (!h.length) continue;

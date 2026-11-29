@@ -1,6 +1,6 @@
 // 7 Wonders (base game) with Leaders, Cities and the Wonder Pack as switchable add-ons. Mechanics only:
 // card names and numbers, no rulebook text. Rules summary and gaps: ../README.md.
-import { compareStrings, definePack, type Action, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
+import { compareStrings, definePack, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { leaderDef, wonderDef } from "./data";
 import {
   finalScores, keyName, POINTS, RES_NAME, score, setupState, stageDefs, total, type Ctx, type Line, type Opts, type State,
@@ -34,13 +34,11 @@ const flowOf = (s: State): Flow => {
   return makeFlow(ctx, ADDONS, s.addons);
 };
 
-interface PublicPlayer {
-  [k: string]: Json;
+type PublicPlayer = Frozen<{
   wonder: string; side: string; base: string; stages: number[]; stageCount: number; cards: string[]; coins: number; debt: number;
   victories: number[]; defeats: number; leaders: string[]; entombed: string[]; diplomacy: number; handSize: number; leaderCards: number; waiting: boolean;
-}
-interface View {
-  [k: string]: Json;
+}>;
+type View = Frozen<{
   viewer: Viewer;
   seats: SeatId[];
   addons: string[];
@@ -56,7 +54,7 @@ interface View {
   discard: string[];
   pick: Json;
   scores: { [seat: string]: Line[] } | null;
-}
+}>;
 
 function viewOf(s: State, viewer: Viewer): View {
   const f = flowOf(s);
@@ -93,6 +91,12 @@ function firstPath(s: State, seat: SeatId, f: Flow): Action | null {
     path.push(o.id);
   }
   return null;
+}
+
+/** Every prompt of this pack is a pick, so each step of an action is an option id (the engine checks an action against the prompts first). */
+function pickIds(action: Action): readonly string[] {
+  if (!action.every((x): x is string => typeof x === "string")) throw new Error("7 Wonders: an action's steps are option ids");
+  return action;
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -134,16 +138,16 @@ export default definePack<State, View>({
     return { actors: [], outcome: { winners: top, text: `${top.join(" and ")} win${top.length === 1 ? "s" : ""}: ${ranking}` } };
   },
 
-  describe(s, seat, action: string[], viewer) {
-    // Every prompt of this pack is a pick, and the engine checks an action against the prompts first: each step is an option id.
+  describe(s, seat, action, viewer) {
+    const path = pickIds(action);
     const resolved = s.logPly === s.ply;
-    const id = String(action[0]);
+    const id = String(path[0]);
     let head: string;
     if (resolved) head = "";
     else if (viewer === seat) {
       const p = s.players[seat]!;
       const name = id.startsWith("c:") ? keyName(p.hand[Number(id.slice(2))] ?? "?@0") : id.startsWith("l:") ? (s.phase === "draft" ? "a leader" : p.leaderHand[Number(id.slice(2))] ?? "a leader") : id;
-      head = `You choose ${name}${action[1] ? ` (${String(action[1])})` : ""}.`;
+      head = `You choose ${name}${path[1] ? ` (${String(path[1])})` : ""}.`;
     } else head = `${seat} has chosen.`;
     return [head, ...(resolved ? s.log : [])].filter(Boolean).join(" ") || null;
   },

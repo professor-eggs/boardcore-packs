@@ -16,7 +16,7 @@ const r = rngOf(9);
 const go = (s: State, seat: string, ...action: string[]) => pack.apply(s, seat, action, r).state;
 const ids = (s: State, seat: string, partial: string[] = []) => (pack.choices(s, seat, partial)?.options ?? []).filter((o) => !o.disabled).map((o) => o.id);
 const allIds = (s: State, seat: string, partial: string[] = []) => (pack.choices(s, seat, partial)?.options ?? []).map((o) => o.id);
-const pl = (s: State, seat: string, p: Partial<Pl>): State => ({ ...s, pl: { ...s.pl, [seat]: { ...s.pl[seat]!, ...p } as Pl } });
+const pl = (s: State, seat: string, p: Partial<Pl>): State => ({ ...s, pl: { ...s.pl, [seat]: { ...s.pl[seat]!, ...p } } });
 /** A calm board: no cubes, red to play, everyone in Atlanta with no cards. */
 function calm(s: State): State {
   s = { ...s, cubes: {}, current: 0, actionsLeft: 4, phase: "actions", log: [] };
@@ -307,7 +307,7 @@ describe("bio-terrorist", () => {
     s = go(s, "yellow", "Lima");
     return s;
   };
-  const bt = (s: State) => s.ext.bioterrorist as { hand: string[]; city: string; sheet: string[]; captured: boolean; over: boolean; left: number };
+  const bt = (s: State) => s.ext.bioterrorist as { hand: readonly string[]; city: string; sheet: readonly string[]; captured: boolean; over: boolean; left: number };
   const atBt = (s: State): State => ({ ...s, phase: "bt", queue: [], ext: { ...s.ext, bioterrorist: { ...bt(s), left: 2, freeDrive: 1, used: {} } as never } });
   it("seats: 3 to 5 in all, 2 events per seat counting him, a random seat if asked", () => {
     expect(() => start(6, { bioterrorist: true, onTheBrink: true })).toThrow(/besides the Bio-Terrorist/);
