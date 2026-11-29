@@ -1,6 +1,6 @@
 // The base game: state, the turn loop, payments, military and scoring. Everything an expansion changes
 // goes through an extension point (POINTS) or a registry (interrupts), so add-ons never fork this code.
-import { compareStrings, idiv, shuffle, type Action, type Json, type Option, type Prompt, type Rng, type SeatId, type Step } from "@boardcore/pack-sdk";
+import { compareStrings, idiv, shuffle, type Action, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId, type Step } from "@boardcore/pack-sdk";
 import { cardDef, CARDS, parseCost, wonderDef, WONDERS, type Color, type Eff } from "./data";
 import { makeHooks, type AddOn, type Hooks } from "./hooks";
 import type { Exts } from "./ext";
@@ -48,8 +48,7 @@ export const POINTS = {
 } as const;
 export type PointName = keyof typeof POINTS;
 
-export interface Player {
-  [k: string]: Json;
+export type Player = Frozen<{
   wonder: string;
   side: "A" | "B";
   /** Stage indices built, in build order. */
@@ -70,12 +69,11 @@ export interface Player {
   freeAge: number;
   /** Cards used as stage markers, in stage-build order (face down). */
   stageCards: string[];
-}
+}>;
 
-export interface Interrupt { [k: string]: Json; seat: SeatId; kind: string; data: Json }
+export type Interrupt = Frozen<{ seat: SeatId; kind: string; data: Json }>;
 
-export interface State {
-  [k: string]: Json;
+export type State = Frozen<{
   seats: SeatId[];
   addons: string[];
   age: number;
@@ -107,7 +105,7 @@ export interface State {
   ply: number;
   /** Each expansion's own state (see ext.ts). */
   ext: Exts;
-}
+}>;
 
 export interface Item { type: "card" | "stage" | "leader"; name: string; age: number; color: Color | "wonder" | "leader"; free?: string }
 
@@ -148,8 +146,7 @@ export const has = (s: State, seat: SeatId, ctx: Ctx, k: Eff["k"]) => effectsOf(
 
 // ---- Payment ---------------------------------------------------------------------------------------------
 
-export interface PayCtx {
-  [k: string]: Json;
+export type PayCtx = {
   /** Units the seat makes itself: each string is one unit of any one of its letters. */
   own: string[];
   left: string[];
@@ -164,8 +161,8 @@ export interface PayCtx {
   rebate: { L: number; R: number };
   /** The resource cost is waived (Architect Cabinet for stages). */
   waive: boolean;
-}
-export interface Plan { [k: string]: Json; L: number; R: number; B: number }
+};
+export type Plan = { L: number; R: number; B: number };
 
 /** What a seat's neighbours could sell it: brown and grey units, and the board's starting resource. */
 export function tradable(s: State, seat: SeatId, ctx: Ctx): string[] {
@@ -323,7 +320,7 @@ export function stageWays(s: State, seat: SeatId, ctx: Ctx): Way[] {
 }
 
 /** The prompts after the card step: the way to play it, then (when coins change hands) how to pay. */
-export function wayPrompts(ways: Way[], rest: string[], label: string): Prompt | null {
+export function wayPrompts(ways: Way[], rest: readonly string[], label: string): Prompt | null {
   if (rest.length === 0) return { kind: "pick", label, options: ways.map((w) => opt(w.id, w.label, w.disabled)) };
   const way = ways.find((w) => w.id === rest[0]);
   if (!way || way.disabled) return null;
@@ -335,14 +332,14 @@ export function wayPrompts(ways: Way[], rest: string[], label: string): Prompt |
 }
 
 /** The plan chosen on a path (the only plan when no payment step was shown). */
-export function chosenPlan(way: Way, rest: string[]): Plan {
+export function chosenPlan(way: Way, rest: readonly string[]): Plan {
   return rest.length > 1 ? parsePlan(rest[1]) : way.plans[0] ?? { L: 0, R: 0, B: 0 };
 }
 
 export const opt = (id: string, label: string, disabled?: string): Option => (disabled ? { id, label, disabled } : { id, label });
 
 /** True when `path` is a complete legal path through `choices`: each step is then the id of an enabled option. */
-export function validPath(choices: (partial: Step[]) => Prompt | null, path: Action): path is string[] {
+export function validPath(choices: (partial: readonly Step[]) => Prompt | null, path: Action): path is readonly string[] {
   for (let i = 0; i <= path.length; i++) {
     const p = choices(path.slice(0, i));
     if (i === path.length) return p === null;
@@ -408,14 +405,13 @@ export const parsePlan = (id: string | undefined): Plan => {
 
 // ---- Military ---------------------------------------------------------------------------------------------
 
-export interface Conflict {
-  [k: string]: Json;
+export type Conflict = {
   a: SeatId; b: SeatId; winner: SeatId | null; value: number; tokens: number;
   /** Who takes the loser's defeat token (Tomyris gives it to the winner). */
   defeatTo: SeatId | null;
   /** Coins from the bank, per seat (Nero). */
   bonus: { [seat: string]: number };
-}
+};
 
 export function shieldsOf(s: State, seat: SeatId, ctx: Ctx): number {
   const n = effectsOf(s, seat, ctx).reduce((t, e) => t + (e.eff.k === "shields" ? e.eff.n : 0), 0);
@@ -450,7 +446,7 @@ export function military(s: State, ctx: Ctx): State {
 
 // ---- Scoring ----------------------------------------------------------------------------------------------
 
-export interface Line { [k: string]: Json; cat: string; vp: number }
+export type Line = { cat: string; vp: number };
 
 export interface SciCounts { c: number; g: number; t: number; wild: number; masks: number; pool: { c: number; g: number; t: number } }
 
@@ -512,11 +508,11 @@ export function score(s: State, seat: SeatId, ctx: Ctx, noCopy = false): Line[] 
   return lines;
 }
 
-export const total = (lines: Line[]) => lines.reduce((t, l) => t + l.vp, 0);
+export const total = (lines: readonly Line[]) => lines.reduce((t, l) => t + l.vp, 0);
 
 // ---- Setup ------------------------------------------------------------------------------------------------
 
-export interface Opts { [k: string]: Json; leaders: boolean; leaderPromos?: boolean; cities: boolean; teamPlay?: boolean; wonderPack: boolean; sideB: boolean; randomSides: boolean }
+export type Opts = Frozen<{ leaders: boolean; leaderPromos?: boolean; cities: boolean; teamPlay?: boolean; wonderPack: boolean; sideB: boolean; randomSides: boolean }>;
 
 export function baseDecks(n: number, opts: Opts): { age: number; names: string[] }[] {
   const count = Math.min(n, 7);
@@ -587,4 +583,4 @@ export function finalScores(s: State, ctx: Ctx): { [seat: string]: number } {
   return Object.fromEntries(s.seats.map((x) => [x, total(score(s, x, ctx))]));
 }
 
-export const sortSeats = (xs: SeatId[]) => xs.slice().sort(compareStrings);
+export const sortSeats = (xs: readonly SeatId[]) => xs.slice().sort(compareStrings);

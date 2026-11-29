@@ -1,7 +1,7 @@
 // Pandemic base game: state, cubes and outbreaks, the player and infection decks, epidemics, the turn
 // loop and the end. Add-ons (On the Brink, Virulent Strain, Mutation, the Bio-Terrorist) reach it through
 // the extension points in POINTS and the action, role and event registries; none forks this file.
-import { shuffle, type Json, type Option, type Prompt, type Rng, type SeatId } from "@boardcore/pack-sdk";
+import { shuffle, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, COLORS, OUTBREAK_LIMIT, POPULATION, RATES, SUPPLY, type Color } from "./data";
 import type { Hooks } from "./hooks";
 import type { Exts } from "./ext";
@@ -72,8 +72,7 @@ export const POINTS = {
   seatCheck: "collect",
 } as const;
 
-export interface Pl {
-  [k: string]: Json;
+export type Pl = Frozen<{
   role: string;
   city: string;
   hand: string[];
@@ -81,13 +80,12 @@ export interface Pl {
   stored: string | null;
   /** Per-turn flags (once-per-turn abilities). */
   used: string[];
-}
+}>;
 
-export interface Interrupt { [k: string]: Json; seat: SeatId; kind: string; data: Json }
-export interface Outcome { [k: string]: Json; winners: SeatId[]; text: string }
+export type Interrupt = Frozen<{ seat: SeatId; kind: string; data: Json }>;
+export type Outcome = Frozen<{ winners: SeatId[]; text: string }>;
 
-export interface State {
-  [k: string]: Json;
+export type State = Frozen<{
   seats: SeatId[];
   /** Seats that play the cure side, in turn order. */
   players: SeatId[];
@@ -114,11 +112,11 @@ export interface State {
   /** Phases still to run between this player's infection step and the next player's turn. */
   queue: string[];
   /** Special cards (epidemics, Mutation events) drawn this draw step and not yet resolved, in order. */
-  drawn: string[];
+  drawn: readonly string[];
   /** The epidemic waiting for its Intensify step (an event window is open), or null. */
   epidemicCard: string | null;
   /** The infection step under way: cards left, city cards drawn so far, and whether extras were added. */
-  inf: { left: number; drawn: string[]; bonus: boolean } | null;
+  inf: { left: number; drawn: readonly string[]; bonus: boolean } | null;
   /** Hands are face up (introductory game, or the open-hands option). */
   openHands: boolean;
   pending: Interrupt[];
@@ -132,7 +130,7 @@ export interface State {
   touched: number;
   /** Each expansion's own state (see ext.ts). */
   ext: Exts;
-}
+}>;
 
 export interface ActionDef {
   id: string;
@@ -142,8 +140,8 @@ export interface ActionDef {
   check(s: State, seat: SeatId, ctx: Ctx): string | null;
   label(s: State, seat: SeatId): string;
   /** Prompts after the action id (null when complete). */
-  steps(s: State, seat: SeatId, rest: string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, rest: string[], ctx: Ctx, rng: Rng): State;
+  steps(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx): Prompt | null;
+  apply(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng): State;
 }
 
 export interface EventDef {
@@ -154,19 +152,19 @@ export interface EventDef {
   holdsTurn?(s: State): boolean;
   /** null: playable now by this seat; a string: why not; "hide": not offered. */
   check(s: State, seat: SeatId, ctx: Ctx): string | null;
-  steps(s: State, seat: SeatId, rest: string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, rest: string[], ctx: Ctx, rng: Rng): State;
+  steps(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx): Prompt | null;
+  apply(s: State, seat: SeatId, rest: readonly string[], ctx: Ctx, rng: Rng): State;
 }
 
 export interface PhaseDef {
   actors(s: State, ctx: Ctx): SeatId[];
-  prompt(s: State, seat: SeatId, partial: string[], ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: string[], ctx: Ctx, rng: Rng): State;
+  prompt(s: State, seat: SeatId, partial: readonly string[], ctx: Ctx): Prompt | null;
+  apply(s: State, seat: SeatId, action: readonly string[], ctx: Ctx, rng: Rng): State;
 }
 
 export interface InterruptDef {
-  prompt(s: State, seat: SeatId, partial: string[], data: Json, ctx: Ctx): Prompt | null;
-  apply(s: State, seat: SeatId, action: string[], data: Json, ctx: Ctx, rng: Rng): State;
+  prompt(s: State, seat: SeatId, partial: readonly string[], data: Json, ctx: Ctx): Prompt | null;
+  apply(s: State, seat: SeatId, action: readonly string[], data: Json, ctx: Ctx, rng: Rng): State;
   auto(s: State, seat: SeatId, data: Json, ctx: Ctx, rng: Rng): State;
 }
 
@@ -179,6 +177,8 @@ export interface Ctx {
 }
 
 export const opt = (id: string, label: string, disabled?: string | null): Option => (disabled ? { id, label, disabled } : { id, label });
+/** A table's own entry, or undefined: a key read from a step can't reach `Object.prototype` ("constructor"). */
+export const ownEntry = <T>(table: { readonly [k: string]: T }, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
 export const cur = (s: State): SeatId => s.players[s.current]!;
 export const pawnsIn = (s: State, city: string) => s.players.filter((x) => s.pl[x]!.city === city);
 export const isCity = (card: string) => card.startsWith("city:");
@@ -425,7 +425,7 @@ export function nextQueued(s: State, ctx: Ctx): State {
 export const cureCost = (s: State, seat: SeatId, c: string, ctx: Ctx) =>
   ctx.hooks.chain<number>("cureCost", hasRole(s, seat, "Scientist") ? 4 : 5, s, seat, c);
 
-export function cure(s: State, seat: SeatId, c: string, cards: string[], ctx: Ctx): State {
+export function cure(s: State, seat: SeatId, c: string, cards: readonly string[], ctx: Ctx): State {
   for (const k of cards) s = discardFrom(s, seat, k);
   s = say({ ...s, cured: [...s.cured, c] }, `${seat} discovers a cure for ${c}!`);
   const medic = roleIn(s, "Medic");
@@ -445,11 +445,10 @@ export function checkWin(s: State, ctx: Ctx): State {
 
 // ---- Setup -------------------------------------------------------------------------------------------------
 
-export interface Opts {
-  [k: string]: Json;
+export type Opts = Frozen<{
   epidemics: number; onTheBrink: boolean; virulentStrain: boolean; mutation: boolean; bioterrorist: boolean;
   openHands: boolean; bioterroristSeat: string;
-}
+}>;
 
 /** The seat holding the highest city population card in its starting hand (ties: the earlier seat). */
 export function firstPlayer(s: State): number {
@@ -477,8 +476,7 @@ export function setupState(seatIds: SeatId[], opts: Opts, addons: string[], ctx:
   };
   if (!opts.mutation && !opts.bioterrorist) s = { ...s, supply: { ...s.supply, purple: 0 } };
   const roles = shuffle(rng, ctx.hooks.collect<string>("roles", s));
-  players.forEach((x, i) => { s.pl[x] = { role: roles[i]!, city: "Atlanta", hand: [], stored: null, used: [] }; });
-  s = { ...s, unusedRoles: roles.slice(players.length) };
+  s = { ...s, pl: Object.fromEntries(players.map((x, i) => [x, { role: roles[i]!, city: "Atlanta", hand: [], stored: null, used: [] }])), unusedRoles: roles.slice(players.length) };
   // Initial infections: 3 cities with 3 cubes, 3 with 2, 3 with 1.
   for (const n of [3, 3, 3, 2, 2, 2, 1, 1, 1]) {
     const card = s.infDeck[0]!;

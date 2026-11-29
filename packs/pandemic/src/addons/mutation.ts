@@ -21,9 +21,9 @@ export const mutation: PandemicAddOn = {
   handlers: (ctx: Ctx) => ({
     setup: (s: State) => ({ ...s, infDiscard: [...s.infDiscard, "Mutation! 1", "Mutation! 2"] }),
     // After the hands are dealt, before the epidemic piles are made.
-    playerCards: (cards: string[]) => [...cards, ...MUTATION_EVENTS.map((m) => `mutation:${m}`)],
+    playerCards: (cards: readonly string[]) => [...cards, ...MUTATION_EVENTS.map((m) => `mutation:${m}`)],
     // Two Mutation events drawn together: the player picks the order (an epidemic always comes after them).
-    drawChoice: (_s: State, drawn: string[]) => (drawn.every(isMutationEvent) ? true : null),
+    drawChoice: (_s: State, drawn: readonly string[]) => (drawn.every(isMutationEvent) ? true : null),
     // Mutation events resolve at once and are not replaced. Bottom cards get purple only.
     drawCard(s: State, card: string): State | null {
       if (!isMutationEvent(card)) return null;

@@ -15,7 +15,7 @@ import type { OnTheBrinkExt as Ext } from "../ext";
 const E0: Ext = { samples: {}, peek: {}, ctb: null, mobile: false, orders: null, justCured: null };
 const ext = (s: State): Ext => ({ ...E0, ...s.ext.onTheBrink });
 const withExt = (s: State, e: Partial<Ext>): State => ({ ...s, ext: { ...s.ext, onTheBrink: { ...ext(s), ...e } } });
-const pick = (label: string, options: { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
+const pick = (label: string, options: readonly { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
 const here = (s: State, seat: SeatId) => s.pl[seat]!.city;
 const used = (s: State, seat: SeatId, f: string) => s.pl[seat]!.used.includes(f);
 const samples = (s: State, seat: SeatId) => ext(s).samples[seat] ?? {};
@@ -125,7 +125,7 @@ const onlyCurrent = (s: State, seat: SeatId) => (s.outcome ? "hide" : seat === c
 const anyTime = (s: State) => (s.outcome ? "hide" : null);
 
 /** Rapid Vaccine Deployment: cubes picked one at a time (cities in map order, a city may repeat), then "done". */
-function rvdSteps(s: State, rest: string[]) {
+function rvdSteps(s: State, rest: readonly string[]) {
   const c = ext(s).justCured?.color ?? "";
   const chosen = rest.filter((x) => x !== "done").map(String);
   if (rest.includes("done") || chosen.length >= 5) return null;
@@ -135,7 +135,7 @@ function rvdSteps(s: State, rest: string[]) {
   return pick(`Remove ${c} cube ${chosen.length + 1} of up to 5`, options);
 }
 /** Every affected city is connected to another affected city, unless only one city is affected. */
-const rvdValid = (chosen: string[]) => { const cities = [...new Set(chosen)]; return cities.length === 1 || cities.every((x) => cities.some((y) => y !== x && (ADJ[x] ?? []).includes(y))); };
+const rvdValid = (chosen: readonly string[]) => { const cities = [...new Set(chosen)]; return cities.length === 1 || cities.every((x) => cities.some((y) => y !== x && (ADJ[x] ?? []).includes(y))); };
 
 const EVENTS: EventDef[] = [
   // Not on the draw: the player is past his actions by then.
@@ -205,7 +205,7 @@ const EVENTS: EventDef[] = [
 function rvdNow(s: State) { return ext(s).justCured?.ply === s.ply; }
 
 /** Cubes on the board as "city:colour" (a city's cube may be picked twice when it has two). */
-function cubeIds(s: State, chosen: string[]): string[] {
+function cubeIds(s: State, chosen: readonly string[]): string[] {
   const out: string[] = [];
   for (const city of CITY_NAMES) for (const [c, n] of Object.entries(s.cubes[city] ?? {})) {
     const taken = chosen.filter((x) => x === `${city}:${c}`).length;

@@ -1,10 +1,10 @@
 // The expansions' own state, typed. Each expansion keeps its state in one slot of `State.ext`, which
 // holds only the slots of the expansions switched on; the expansion's code is the only reader and writer.
-import type { SeatId } from "@boardcore/pack-sdk";
+import type { Frozen, SeatId } from "@boardcore/pack-sdk";
 import type { Color } from "./data";
 
 /** On the Brink: virus samples, peeks and the turn-long event effects. */
-export type OnTheBrinkExt = {
+export type OnTheBrinkExt = Frozen<{
   samples: { [seat: string]: { [c: string]: number } };
   peek: { [seat: string]: string[] };
   /** Commercial Travel Ban: in front of this player until his next turn begins. */
@@ -14,17 +14,17 @@ export type OnTheBrinkExt = {
   /** Special Orders: the current player may move this pawn this turn. */
   orders: SeatId | null;
   justCured: { color: string; ply: number } | null;
-};
+}>;
 
 /** Virulent Strain: the strain, the continuing effects in play and the epidemics seen. */
-export type VirulentStrainExt = {
+export type VirulentStrainExt = Frozen<{
   color: Color | null;
   active: string[];
   seen: string[];
-};
+}>;
 
 /** The Bio-Terrorist: his seat, hidden location, hand, budget and location sheet. */
-export type BioterroristExt = {
+export type BioterroristExt = Frozen<{
   seat: SeatId;
   city: string | null;
   hand: string[];
@@ -40,12 +40,12 @@ export type BioterroristExt = {
   /** His location sheet: every action, by turn, for his eyes only. */
   sheet: string[];
   turn: number;
-};
+}>;
 
-export type Exts = {
+export type Exts = Frozen<{
   /** The seat chosen at setup to play the Bio-Terrorist, read by his setup. */
   btSeat?: SeatId;
   onTheBrink?: OnTheBrinkExt;
   virulentStrain?: VirulentStrainExt;
   bioterrorist?: BioterroristExt;
-};
+}>;

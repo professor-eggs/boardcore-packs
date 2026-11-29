@@ -215,3 +215,28 @@ describe("pandemic: a partial path that isn't option ids", () => {
     }
   });
 });
+
+describe("pandemic: a step naming a key of Object.prototype", () => {
+  it("resolves no event", () => {
+    const s = start(2);
+    const me = pack.status(s).actors[0]!;
+    for (const k of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(pack.choices(s, me, [`ev:${k}`])).toBeNull();
+      expect(() => pack.apply(s, me, [`ev:${k}`], rngOf(1))).toThrow(/not a legal action/);
+    }
+  });
+});
+
+describe("pandemic: a step naming a seat with no pawn", () => {
+  it("leads to no Airlift or Dispatcher prompt", () => {
+    let s = start(4, { bioterrorist: true });
+    s = pack.apply(s, "yellow", ["Lima"], rngOf(1)).state;
+    const me = s.players[s.current]!;
+    expect(pack.choices(s, me, ["ev:Airlift", "red"])?.options).toHaveLength(47);
+    expect(pack.choices(s, me, ["dispatch", "red"])).not.toBeNull();
+    for (const x of ["yellow", "zzz", "constructor", "toString"]) {
+      expect(pack.choices(s, me, ["ev:Airlift", x])).toBeNull();
+      expect(pack.choices(s, me, ["dispatch", x])).toBeNull();
+    }
+  });
+});

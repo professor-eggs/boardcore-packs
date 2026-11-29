@@ -47,7 +47,7 @@ export const virulentStrain: PandemicAddOn = {
   id: "virulentStrain",
   handlers: (ctx: Ctx) => ({
     // Shuffle the 8, take as many as the difficulty asks; the rest stay unseen.
-    epidemics: (epis: string[], _s: State, rng: Rng) => shuffle(rng, [...VS_EPIDEMICS]).slice(0, epis.length).map((n) => `vs:${n}`),
+    epidemics: (epis: readonly string[], _s: State, rng: Rng) => shuffle(rng, [...VS_EPIDEMICS]).slice(0, epis.length).map((n) => `vs:${n}`),
     isEpidemic: (_s: State, card: string) => (card.startsWith("vs:") ? true : null),
     epidemic(s: State, step: string, rng: Rng, card: string): State {
       if (!card.startsWith("vs:")) return s;
@@ -65,7 +65,7 @@ export const virulentStrain: PandemicAddOn = {
         ? `Government Interference: the current player must first treat a ${ext(s).color} cube in ${from}` : null),
     // Rate Effect: one more card if a strain city was among the infection cards drawn (cards drawn for a
     // Mutation card don't count) and the strain isn't eradicated.
-    infectBonus: (n: number, s: State, drawn: string[]) =>
+    infectBonus: (n: number, s: State, drawn: readonly string[]) =>
       (on(s, "Rate Effect") && !s.eradicated.includes(ext(s).color!) && drawn.some((x) => CITIES[x] === ext(s).color) ? n + 1 : n),
     outbreakSteps: (n: number, s: State, c: string) => (on(s, "Slippery Slope") && c === ext(s).color ? 2 : n),
     view: (s: State) => ({ virulentStrain: { color: ext(s).color, active: ext(s).active, seen: ext(s).seen } }),
