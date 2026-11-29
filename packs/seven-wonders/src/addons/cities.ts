@@ -104,7 +104,7 @@ export const cities: SevenAddOn = {
         : `Diplomacy: ${holding.join(", ")} sit${holding.length === 1 ? "s" : ""} out the conflicts.`] };
       return withExt(s, { ...ext(s), absent, diploSpent: holding });
     },
-    conflictSeats: (seats: SeatId[], s: State) => seats.filter((x) => !ext(s).absent.includes(x)),
+    conflictSeats: (seats: readonly SeatId[], s: State) => seats.filter((x) => !ext(s).absent.includes(x)),
     conflict(c: Conflict, s: State): Conflict {
       if (!teamPlay(s)) return c;
       if (ext(s).partner[c.a] === c.b) return { ...c, tokens: 0, winner: null };

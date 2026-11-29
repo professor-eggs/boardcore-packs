@@ -5,7 +5,7 @@ import type { Json, SeatId } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, CITY_NAMES, OTB_EVENTS, OTB_ROLES, RATES } from "../data";
 import { canPick, doMove, markTreated, markUsed, moveOptions, pickCards, pickedCards } from "../actions";
 import {
-  checkEradicated, checkHands, cityOf, cubesIn, cur, cure, cureCost, hasRole, isCity, opt, ownEntry, removeCubes, say, setPl, touch, canLeave,
+  checkEradicated, checkHands, cityOf, cubesIn, cur, cure, cureCost, hasRole, isCity, opt, removeCubes, say, setPl, touch, canLeave,
   type ActionDef, type Ctx, type EventDef, type InterruptDef, type State,
 } from "../engine";
 import { canPurple, pickPurple, purpleCards } from "../purple";
@@ -16,8 +16,7 @@ const E0: Ext = { samples: {}, peek: {}, ctb: null, mobile: false, orders: null,
 const ext = (s: State): Ext => ({ ...E0, ...s.ext.onTheBrink });
 const withExt = (s: State, e: Partial<Ext>): State => ({ ...s, ext: { ...s.ext, onTheBrink: { ...ext(s), ...e } } });
 const pick = (label: string, options: readonly { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
-/** A pawn's city; "" for a seat with no pawn (a step can name any key: "constructor" must not resolve). */
-const here = (s: State, seat: SeatId) => ownEntry(s.pl, seat)?.city ?? "";
+const here = (s: State, seat: SeatId) => s.pl[seat]!.city;
 const used = (s: State, seat: SeatId, f: string) => s.pl[seat]!.used.includes(f);
 const samples = (s: State, seat: SeatId) => ext(s).samples[seat] ?? {};
 const cubesHere = (s: State, city: string) => Object.entries(s.cubes[city] ?? {}).filter(([, n]) => n > 0);

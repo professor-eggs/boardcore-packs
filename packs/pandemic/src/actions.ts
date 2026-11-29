@@ -8,8 +8,7 @@ import {
 } from "./engine";
 
 const cityCards = (s: State, seat: SeatId) => s.pl[seat]!.hand.filter(isCity);
-/** A pawn's city; "" for a seat with no pawn (a step can name any key: "constructor" must not resolve). */
-const here = (s: State, seat: SeatId) => ownEntry(s.pl, seat)?.city ?? "";
+const here = (s: State, seat: SeatId) => s.pl[seat]!.city;
 const pick = (label: string, options: Prompt["options"]): Prompt | null => (options.length ? { kind: "pick", label, options } : null);
 const used = (s: State, seat: SeatId, flag: string) => s.pl[seat]!.used.includes(flag);
 export const markUsed = (s: State, seat: SeatId, flag: string) => setPl(s, seat, (p) => ({ ...p, used: [...p.used, flag] }));
@@ -161,6 +160,8 @@ export const BASE_ACTIONS: ActionDef[] = [
           canLeave(s, x, ctx) ?? (kindsOf(x).some((k) => moveOptions(s, x, seat, k).length) ? null : "nowhere to go"))));
       }
       const pawn = String(rest[0]);
+      // Only a player's pawn was offered: any other step leads to no prompt.
+      if (!s.players.includes(pawn)) return null;
       const kinds = kindsOf(pawn);
       if (rest.length === 1) return pick("How", kinds.map((k) => opt(k, k === "join" ? "to a city with another pawn" : k, moveOptions(s, pawn, seat, k).length ? null : "not possible")));
       if (rest.length === 2) return pick("Where", moveOptions(s, pawn, seat, String(rest[1])));
@@ -207,7 +208,8 @@ export const BASE_EVENTS: EventDef[] = [
     name: "Airlift", check: anyTime,
     steps(s, _seat, rest, ctx) {
       if (rest.length === 0) return pick("Airlift whose pawn", s.players.map((x) => opt(x, `${x} in ${here(s, x)}`, canLeave(s, x, ctx))));
-      if (rest.length === 1) return pick("To where", CITY_NAMES.filter((c) => c !== here(s, String(rest[0]))).map((c) => opt(c, c)));
+      // Only a player's pawn was offered: any other step leads to no prompt.
+      if (rest.length === 1) return s.players.includes(String(rest[0])) ? pick("To where", CITY_NAMES.filter((c) => c !== here(s, String(rest[0]))).map((c) => opt(c, c))) : null;
       return null;
     },
     apply: (s, _seat, rest, ctx) => movePawn(say(s, `${String(rest[0])} is airlifted to ${String(rest[1])}.`), String(rest[0]), String(rest[1]), ctx, "event"),

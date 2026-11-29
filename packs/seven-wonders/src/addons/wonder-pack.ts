@@ -58,7 +58,7 @@ export const wonderPack: SevenAddOn = {
       if (absent.length) s = { ...s, log: [...s.log, `The Great Wall: ${absent.join(", ")} sit${absent.length === 1 ? "s" : ""} out the conflicts.`] };
       return withExt(s, { ...ext(s), absent });
     },
-    conflictSeats: (seats: SeatId[], s: State) => seats.filter((x) => !ext(s).absent.includes(x)),
+    conflictSeats: (seats: readonly SeatId[], s: State) => seats.filter((x) => !ext(s).absent.includes(x)),
     shields: (n: number, s: State, seat: SeatId, ctx: Ctx) =>
       n + effectsOf(s, seat, ctx).reduce((t, e) => t + (e.eff.k === "wallShields" ? e.eff.n : 0), 0),
     score(s: State, seat: SeatId, ctx: Ctx): Line[] {

@@ -226,3 +226,17 @@ describe("pandemic: a step naming a key of Object.prototype", () => {
     }
   });
 });
+
+describe("pandemic: a step naming a seat with no pawn", () => {
+  it("leads to no Airlift or Dispatcher prompt", () => {
+    let s = start(4, { bioterrorist: true });
+    s = pack.apply(s, "yellow", ["Lima"], rngOf(1)).state;
+    const me = s.players[s.current]!;
+    expect(pack.choices(s, me, ["ev:Airlift", "red"])?.options).toHaveLength(47);
+    expect(pack.choices(s, me, ["dispatch", "red"])).not.toBeNull();
+    for (const x of ["yellow", "zzz", "constructor", "toString"]) {
+      expect(pack.choices(s, me, ["ev:Airlift", x])).toBeNull();
+      expect(pack.choices(s, me, ["dispatch", x])).toBeNull();
+    }
+  });
+});
