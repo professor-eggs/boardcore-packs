@@ -1,5 +1,6 @@
 // The purple disease, shared by the Mutation and Bio-Terrorist challenges (never both at once).
 import type { SeatId } from "@boardcore/pack-sdk";
+import type { Color } from "./data";
 import { canPick, pickCards, pickedCards } from "./actions";
 import { cityOf, cubesIn, cure, cureCost, isCity, onBoard, type ActionDef, type State } from "./engine";
 
@@ -21,6 +22,6 @@ export const curePurple: ActionDef = {
 };
 
 /** During the infection step a city that already has purple on it gets 1 purple cube as well. */
-export const purpleFollows = (s: State, city: string) => (cubesIn(s, city, "purple") > 0 ? ["purple"] : []);
+export const purpleFollows = (s: State, city: string): readonly Color[] => (cubesIn(s, city, "purple") > 0 ? ["purple"] : []);
 
 export const purpleGoal = (won: boolean, s: State) => won && (s.cured.includes("purple") || onBoard(s, "purple") === 0);

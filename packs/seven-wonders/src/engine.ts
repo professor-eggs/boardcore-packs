@@ -23,7 +23,7 @@ export const POINTS = {
   payment: "chain",
   /** first(s, seat, item): a reason this build costs nothing, or null. */
   freeBuild: "first",
-  /** chain(s, seat, item, rng): after a build, for effects the base doesn't know (may queue interrupts). */
+  /** chain(s, seat, item, effs, rng): after a build, for effects the base doesn't know (may queue interrupts). */
   onBuild: "chain",
   /** chain(s): end of a turn, after every interrupt (a place for per-turn bonuses). */
   endTurn: "chain",
@@ -31,7 +31,7 @@ export const POINTS = {
   conflictSeats: "chain",
   /** chain(n, s, seat): a seat's shields in a conflict. */
   shields: "chain",
-  /** chain(s, result: Conflict): one conflict's tokens, before they're handed out. */
+  /** chain(result: Conflict, s, ctx): one conflict's tokens, before they're handed out. */
   conflict: "chain",
   /** collect(s, seat): extra science wilds and masks. */
   science: "collect",
@@ -109,7 +109,32 @@ export type State = Frozen<{
 
 export type Item = Frozen<{ type: "card" | "stage" | "leader"; name: string; age: number; color: Color | "wonder" | "leader"; free?: string }>;
 
-export interface Ctx { readonly hooks: Hooks; readonly addons: { readonly [id: string]: AddOn } }
+export type Decks = Frozen<{ age: number; names: string[] }[]>;
+
+/** Each point's handler signature: what the base passes and what it takes back (POINTS says how they combine). */
+export interface PointSig {
+  readonly decks: (decks: Decks, opts: Opts, n: number, rng: Rng) => Decks;
+  readonly setup: (s: State, rng: Rng) => State;
+  readonly ageStart: (s: State, rng: Rng) => State;
+  readonly effects: (s: State, seat: SeatId) => readonly Frozen<{ eff: Eff; src: "leader" }>[];
+  readonly payment: (pc: PayCtx, s: State, seat: SeatId, item: Item) => PayCtx;
+  readonly freeBuild: (s: State, seat: SeatId, item: Item) => string | null;
+  readonly onBuild: (s: State, seat: SeatId, item: Item, effs: readonly Eff[], rng: Rng) => State;
+  readonly endTurn: (s: State) => State;
+  readonly conflictSeats: (seats: readonly SeatId[], s: State) => readonly SeatId[];
+  readonly shields: (n: number, s: State, seat: SeatId, ctx: Ctx) => number;
+  readonly conflict: (c: Conflict, s: State, ctx: Ctx) => Conflict;
+  readonly science: (s: State, seat: SeatId) => Frozen<{ wild?: number }> | null;
+  readonly score: (s: State, seat: SeatId, ctx: Ctx) => readonly Line[];
+  readonly seatCheck: (n: number, opts: Opts) => readonly string[];
+  readonly ageEnd: (s: State) => State;
+  readonly stageEffects: (effs: readonly Eff[], s: State, seat: SeatId, i: number) => readonly Eff[];
+  readonly settleLoss: (s: State, seat: SeatId, n: number) => State | null;
+}
+export type SevenHooks = Hooks<PointSig, typeof POINTS>;
+export type SevenAddOnBase = AddOn<PointSig>;
+
+export interface Ctx { readonly hooks: SevenHooks; readonly addons: { readonly [id: string]: SevenAddOnBase } }
 
 export const nOf = (s: State) => s.seats.length;
 export const idx = (s: State, seat: SeatId) => s.seats.indexOf(seat);
@@ -132,14 +157,14 @@ export function effectsOf(s: State, seat: SeatId, ctx: Ctx, depth = 0): { eff: E
   for (const eff of w.board?.[p.side] ?? []) out.push({ eff, src: "wonder" });
   for (const i of p.built) for (const eff of stageEffects(s, seat, i, ctx)) out.push({ eff, src: "wonder" });
   void depth;
-  for (const e of ctx.hooks.collect<{ eff: Eff; src: "leader" }>("effects", s, seat)) out.push(e);
+  for (const e of ctx.hooks.collect("effects", s, seat)) out.push(e);
   return out;
 }
 
 /** A built stage's effects, through the stageEffects point. */
 export function stageEffects(s: State, seat: SeatId, i: number, ctx: Ctx): readonly Eff[] {
   const effs = stageDefs(s.players[seat]!)[i]?.eff ?? [];
-  return ctx.hooks.chain<readonly Eff[]>("stageEffects", effs, s, seat, i);
+  return ctx.hooks.chain("stageEffects", effs, s, seat, i);
 }
 
 export const has = (s: State, seat: SeatId, ctx: Ctx, k: Eff["k"]) => effectsOf(s, seat, ctx).some((e) => e.eff.k === k);
@@ -200,7 +225,7 @@ export function payCtx(s: State, seat: SeatId, item: Item, ctx: Ctx): PayCtx {
   }
   const price = { L, R };
   const pc: PayCtx = { own, left: tradable(s, leftOf(s, seat), ctx), right: tradable(s, rightOf(s, seat), ctx), price, discount: 0, bank: 0, rebate: { L: 0, R: 0 }, waive: false };
-  return ctx.hooks.chain<PayCtx>("payment", pc, s, seat, item);
+  return ctx.hooks.chain("payment", pc, s, seat, item);
 }
 
 /** Every cheapest way to pay `res` (Pareto-minimal in left, right and bank coins), at most `budget` in total. */
@@ -268,7 +293,7 @@ export type Way = Frozen<{ id: string; label: string; disabled?: string; plans: 
 /** The coin and resource cost of an item for a seat, and whether it's free. */
 export function waysFor(s: State, seat: SeatId, item: Item, cost: string, ctx: Ctx, extraCoins = 0): { plans: Plan[]; coins: number; free: string | null } {
   const p = s.players[seat]!;
-  const free = ctx.hooks.first<string | null>("freeBuild", null, s, seat, item);
+  const free = ctx.hooks.first("freeBuild", null, s, seat, item);
   const { coins, res } = parseCost(cost);
   const coinCost = coins + extraCoins;
   if (free) return { plans: [{ L: 0, R: 0, B: 0 }], coins: 0, free };
@@ -373,7 +398,7 @@ export function built(s: State, seat: SeatId, effs: readonly Eff[], item: Item, 
     else if (e.k === "perCoins") s = gain(s, seat, e.n * perCount(s, seat, e));
     else if (e.k === "discardBuild") s = { ...s, pending: [...s.pending, { seat, kind: "discardBuild", data: null }] };
   }
-  return ctx.hooks.chain<State>("onBuild", s, seat, item, effs, rng);
+  return ctx.hooks.chain("onBuild", s, seat, item, effs, rng);
 }
 
 export function perCount(s: State, seat: SeatId, e: Frozen<{ who: "self" | "nbr" | "all"; colors?: Color[]; stages?: true; defeats?: true; victories?: true }>): number {
@@ -418,12 +443,12 @@ export type Conflict = Frozen<{
 
 export function shieldsOf(s: State, seat: SeatId, ctx: Ctx): number {
   const n = effectsOf(s, seat, ctx).reduce((t, e) => t + (e.eff.k === "shields" ? e.eff.n : 0), 0);
-  return ctx.hooks.chain<number>("shields", n, s, seat, ctx);
+  return ctx.hooks.chain("shields", n, s, seat, ctx);
 }
 
 export function military(s: State, ctx: Ctx): State {
   const value = s.age === 1 ? 1 : s.age === 2 ? 3 : 5;
-  const seats = ctx.hooks.chain<SeatId[]>("conflictSeats", s.seats.slice(), s);
+  const seats = ctx.hooks.chain("conflictSeats", s.seats.slice(), s);
   const pairs: [SeatId, SeatId][] = [];
   if (seats.length === 2) pairs.push([seats[0]!, seats[1]!]);
   else if (seats.length > 2) for (let i = 0; i < seats.length; i++) pairs.push([seats[i]!, seats[(i + 1) % seats.length]!]);
@@ -432,7 +457,7 @@ export function military(s: State, ctx: Ctx): State {
     const sa = shieldsOf(s, a, ctx), sb = shieldsOf(s, b, ctx);
     const winner = sa > sb ? a : sb > sa ? b : null;
     let c: Conflict = { a, b, winner, value, tokens: 1, defeatTo: winner === null ? null : winner === a ? b : a, bonus: {} };
-    c = ctx.hooks.chain<Conflict>("conflict", c, s, ctx);
+    c = ctx.hooks.chain("conflict", c, s, ctx);
     // tokens === 0: a hook cancelled the fight (Cities team play: teammates do not fight).
     if (c.tokens <= 0) continue;
     if (c.winner === null) { log.push(`${a} and ${b} tie (${sa} shields each)`); continue; }
@@ -464,7 +489,7 @@ export function sciCounts(s: State, seat: SeatId, ctx: Ctx): SciCounts {
   }
   for (const x of nbrs(s, seat)) for (const k of s.players[x]!.cards) for (const e of defOf(k).eff)
     if (defOf(k).color === "green" && e.k === "sci" && e.s !== "*") pool[e.s]++;
-  for (const x of ctx.hooks.collect<{ wild?: number }>("science", s, seat)) if (x.wild) r.wild += x.wild;
+  for (const x of ctx.hooks.collect("science", s, seat)) if (x.wild) r.wild += x.wild;
   return r;
 }
 
@@ -497,7 +522,7 @@ export function score(s: State, seat: SeatId, ctx: Ctx, noCopy = false): Line[] 
   const sc = sciCounts(s, seat, ctx);
   const bonus = 7 + effectsOf(s, seat, ctx).filter((e) => e.eff.k === "leaderVP" && e.eff.what === "sciSets").length * 3;
   add("science", sciScore(sc, bonus));
-  for (const l of ctx.hooks.collect<Line>("score", s, seat, ctx)) add(l.cat, l.vp);
+  for (const l of ctx.hooks.collect("score", s, seat, ctx)) add(l.cat, l.vp);
   // Olympia B: copy the guild of a neighbour worth the most to this city.
   if (!noCopy && effectsOf(s, seat, ctx).some((e) => e.eff.k === "copyGuild")) {
     const now = total(score(s, seat, ctx, true));
@@ -526,10 +551,10 @@ export function baseDecks(n: number, opts: Opts): { age: number; names: string[]
   })).map((d) => { void opts; return d; });
 }
 
-export function setupState(seats: readonly SeatId[], opts: Opts, addons: readonly string[], table: { readonly [id: string]: AddOn }, rng: Rng): State {
+export function setupState(seats: readonly SeatId[], opts: Opts, addons: readonly string[], table: { readonly [id: string]: SevenAddOnBase }, rng: Rng): State {
   const ctx: Ctx = { hooks: makeHooks(table, addons, POINTS), addons: table };
   const n = seats.length;
-  const reasons = [...ctx.hooks.collect<string>("seatCheck", n, opts)];
+  const reasons = [...ctx.hooks.collect("seatCheck", n, opts)];
   if (n < 3 || n > 8) reasons.push("7 Wonders needs 3 to 7 players (8 with Cities)");
   if (n === 8 && !opts.cities) reasons.push("8 players needs the Cities expansion");
   if (reasons.length) throw new Error(reasons[0]);
@@ -542,10 +567,10 @@ export function setupState(seats: readonly SeatId[], opts: Opts, addons: readonl
     const side = opts.randomSides ? (rng.int(2) === 0 ? "A" : "B") : opts.sideB ? "B" : "A";
     players[seat] = { wonder: w.name, side, built: [], cards: [], coins: 3 + (w.coins ?? 0), debt: 0, victories: [], defeats: 0, hand: [], leaders: [], leaderHand: [], entombed: [], diplomacy: 0, freeAge: 0, stageCards: [] };
   });
-  let decks = baseDecks(n, opts);
+  let decks: Decks = baseDecks(n, opts);
   const guilds = shuffle(rng, CARDS.filter((c) => c.color === "purple" && c.set === "base").map((c) => c.name));
   decks = decks.map((d) => (d.age === 3 ? { ...d, names: [...d.names, ...guilds] } : d));
-  decks = ctx.hooks.chain<{ age: number; names: string[] }[]>("decks", decks, opts, n, rng);
+  decks = ctx.hooks.chain("decks", decks, opts, n, rng);
   // Guilds: players + 2 (concise; cheatsheet). The 8-player Cities variant is set up like 7 players, so
   // 9 guilds, not 10 — otherwise Age III would have 57 cards and would not deal evenly (56 / 8 = 7).
   decks = decks.map((d) => {
@@ -560,7 +585,7 @@ export function setupState(seats: readonly SeatId[], opts: Opts, addons: readonl
     decks: decks.map((d) => shuffle(rng, d.names.map((nm) => `${nm}@${d.age}`))), discard: [], leaderBox: [], draft: {}, draftRound: 0,
     pending: [], losses: {}, after: "turn", gained: {}, bought: [], log: [], logPly: -1, ply: 0, ext: {},
   };
-  s = ctx.hooks.chain<State>("setup", s, rng);
+  s = ctx.hooks.chain("setup", s, rng);
   return s;
 }
 
@@ -570,7 +595,7 @@ export function startAge(s: State, age: number, ctx: Ctx, rng: Rng): State {
   const players = { ...s.players };
   s.seats.forEach((seat, i) => { players[seat] = { ...players[seat]!, hand: deck.slice(i * per, (i + 1) * per) }; });
   s = { ...s, age, turn: 1, players, phase: "turn", picks: Object.fromEntries(s.seats.map((x) => [x, null])) };
-  return ctx.hooks.chain<State>("ageStart", s, rng);
+  return ctx.hooks.chain("ageStart", s, rng);
 }
 
 /** Hands move left in Ages I and III, right in Age II. */

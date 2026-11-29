@@ -257,7 +257,7 @@ export const onTheBrink: PandemicAddOn = {
       s = withExt(s, { mobile: false, orders: null, ctb: e.ctb === seat ? null : e.ctb, peek: {} });
       if (hasRole(s, seat, "Troubleshooter")) {
         // As many as the current infection rate (Rate Effect adds no extra look).
-        const n = ctx.hooks.chain<number>("infectionRate", RATES[s.rateIdx]!, s);
+        const n = ctx.hooks.chain("infectionRate", RATES[s.rateIdx]!, s);
         s = touch(say(withExt(s, { peek: { [seat]: s.infDeck.slice(0, n) } }), `${seat} looks at the top ${n} infection cards.`));
       }
       return s;

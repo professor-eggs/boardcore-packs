@@ -4,10 +4,9 @@
 import type { Action, Prompt, Rng, SeatId, Step } from "@boardcore/pack-sdk";
 import {
   built, cardWays, chosenPlan, defOf, gain, has, military, pay, passHands, setP, stageEffects, startAge, keyName, wayPrompts,
-  opt, validPath, type Ctx, type Item, type State, type Way,
+  opt, validPath, type Ctx, type Item, type SevenAddOnBase, type State, type Way,
 } from "./engine";
 import type { Eff } from "./data";
-import type { AddOn } from "./hooks";
 
 export interface PhaseDef {
   /** Seats still to choose. */
@@ -26,7 +25,7 @@ export interface InterruptDef {
   readonly auto: (s: State, seat: SeatId, data: unknown, ctx: Ctx, rng: Rng) => State;
 }
 
-export interface SevenAddOn extends AddOn {
+export interface SevenAddOn extends SevenAddOnBase {
   readonly phases?: { readonly [id: string]: PhaseDef };
   readonly interrupts?: { readonly [kind: string]: InterruptDef };
 }
@@ -105,13 +104,13 @@ export function settle(s: State, f: Flow, rng: Rng): State {
       const losses = s.losses;
       s = { ...s, losses: {} };
       for (const x of lossSeats) {
-        const r = f.hooks.first<State | null>("settleLoss", null, s, x, losses[x]!);
+        const r = f.hooks.first("settleLoss", null, s, x, losses[x]!);
         s = r ?? { ...s, pending: [...s.pending, { seat: x, kind: "loss", data: losses[x]! }] };
       }
       continue;
     }
     const before = s.pending.length;
-    s = f.hooks.chain<State>("endTurn", s);
+    s = f.hooks.chain("endTurn", s);
     if (s.pending.length > before || Object.keys(s.losses).length) continue;
     const ph = f.phases[s.after];
     if (!ph) throw new Error(`no phase ${s.after}`);
@@ -216,7 +215,7 @@ function discardLast(s: State, seats: readonly SeatId[]): State {
 }
 
 export function endAge(s: State, f: Flow, rng: Rng): State {
-  s = f.hooks.chain<State>("ageEnd", s);
+  s = f.hooks.chain("ageEnd", s);
   s = military(s, f);
   if (s.age >= 3) return { ...s, phase: "over" };
   return startAge(s, s.age + 1, f, rng);

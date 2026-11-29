@@ -26,7 +26,7 @@ export function moveOptions(s: State, pawn: SeatId, payer: SeatId, kind: string)
 
 export function doMove(s: State, pawn: SeatId, payer: SeatId, kind: string, to: string, ctx: Ctx): State {
   const from = here(s, pawn);
-  const pay = (card: string) => (ctx.hooks.chain<boolean>("payCard", true, s, payer, card, kind) ? discardFrom(s, payer, card) : say(s, `${payer} shows ${cityOf(card)}.`));
+  const pay = (card: string) => (ctx.hooks.chain("payCard", true, s, payer, card, kind) ? discardFrom(s, payer, card) : say(s, `${payer} shows ${cityOf(card)}.`));
   if (kind === "direct") s = pay(`city:${to}`);
   if (kind === "charter") s = pay(`city:${from}`);
   s = say(s, `${pawn} ${kind === "drive" ? "drives" : kind === "shuttle" ? "shuttles" : kind === "join" ? "is dispatched" : "flies"} from ${from} to ${to}.`);
@@ -265,7 +265,7 @@ export const discardInterrupt: InterruptDef = {
   prompt(s, seat, partial, _data, ctx) {
     const hand = s.pl[seat]!.hand;
     if (partial.length === 0) {
-      return pick(`Too many cards (limit ${ctx.hooks.chain<number>("handLimit", 7, s, seat)}): discard one or play an event`,
+      return pick(`Too many cards (limit ${ctx.hooks.chain("handLimit", 7, s, seat)}): discard one or play an event`,
         [...hand.map((k) => opt(`d:${k}`, `Discard ${cardLabel(k)}`)), ...eventOptions(s, seat, ctx)]);
     }
     return String(partial[0]).startsWith("ev:") ? eventSteps(s, seat, partial, ctx) : null;
@@ -338,7 +338,7 @@ const WINDOWS = ["actions", "infect", "epidemic", "drawWindow"];
 export function actors(s: State, ctx: Ctx): SeatId[] {
   if (s.outcome) return [];
   if (s.pending.length) return [s.pending[0]!.seat];
-  const extra = ctx.hooks.collect<SeatId>("actors", s);
+  const extra = ctx.hooks.collect("actors", s);
   if (WINDOWS.includes(s.phase)) return [...new Set([cur(s), ...eventHolders(s, ctx), ...extra])];
   const ph = ctx.phases[s.phase];
   return ph ? [...new Set([...ph.actors(s, ctx), ...extra])] : [];
@@ -430,7 +430,7 @@ function drawNext(s: State, ctx: Ctx, rng: Rng): State {
     if (isEpidemicCard(s, card, ctx)) {
       s = startEpidemic(s, card, ctx, rng);
       if (s.phase === "epidemic") return s;
-    } else s = ctx.hooks.first<State | null>("drawCard", null, s, card, rng) ?? say(s, `${card} has no effect.`);
+    } else s = ctx.hooks.first("drawCard", null, s, card, rng) ?? say(s, `${card} has no effect.`);
     if (s.outcome) return s;
     if (s.drawn.length && eventHolders(s, ctx).length) return { ...s, phase: "drawWindow" };
   }
@@ -442,7 +442,7 @@ function drawNext(s: State, ctx: Ctx, rng: Rng): State {
 export function settle(s: State, ctx: Ctx, rng: Rng): State {
   for (let guard = 0; guard < 500; guard++) {
     s = checkWin(s, ctx);
-    const out = ctx.hooks.first<State | null>("outcome", null, s);
+    const out = ctx.hooks.first("outcome", null, s);
     if (out) s = out;
     if (s.outcome) return { ...s, phase: "over", pending: [] };
     if (s.pending.length) {

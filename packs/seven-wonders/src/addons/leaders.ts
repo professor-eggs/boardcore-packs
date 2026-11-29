@@ -255,8 +255,7 @@ export const leaders: SevenAddOn = {
       if (copy) for (const eff of leaderDef(copy).eff) out.push({ eff, src: "leader" });
       return out;
     },
-    payment(pc: PayCtx, s: State, seat: SeatId, item: Item, ctx: Ctx): PayCtx {
-      void ctx;
+    payment(pc: PayCtx, s: State, seat: SeatId, item: Item): PayCtx {
       const mine = active(s, seat).flatMap((l) => leaderDef(l).eff).concat(ext(s).courtesan[seat] ? leaderDef(ext(s).courtesan[seat]!).eff : []);
       const disc = mine.filter((e) => e.k === "discount" && e.color === item.color).length;
       const bank = mine.some((e) => e.k === "bilkis") ? 1 : 0;

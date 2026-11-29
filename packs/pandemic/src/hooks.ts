@@ -5,54 +5,71 @@ import type { Json } from "@boardcore/pack-sdk";
 
 export type Combine = "chain" | "collect" | "first";
 
-/**
- * One handler. Its signature is fixed by its point (see POINTS in engine.ts), so the table can't state it: it is
- * written as a method's type, whose parameters TypeScript compares both ways, so a handler typed for its point
- * (`(s: State, seat: SeatId) => State`) fits, and a call passes it what the point passes. Its result is `unknown`
- * here. The caller of a point names the result type (`chain<number>(...)`), and `makeHooks` hands the result back
- * as that type unchecked: the point's comment in POINTS is the only statement of what its handlers return.
- */
-type Handler = { handle(...args: readonly unknown[]): unknown }["handle"];
+type Fn = (...args: readonly never[]) => unknown;
+type Args<F> = F extends (...args: infer A extends readonly unknown[]) => unknown ? A : never;
+type Value<F> = F extends (value: infer V, ...rest: readonly never[]) => unknown ? V : never;
+type Rest<F> = F extends (value: never, ...rest: infer R extends readonly unknown[]) => unknown ? R : never;
+type Out<F> = F extends (...args: readonly never[]) => infer R ? R : never;
+type Elem<R> = R extends readonly (infer E)[] ? E : Exclude<R, null | undefined>;
+type PointsOf<D, C extends Combine> = { [K in keyof D]: D[K] extends C ? K : never }[keyof D];
 
-/** A handler table keyed by point name. */
-export type Handlers = { readonly [point: string]: Handler };
+/** A handler table: for each point it handles, a function of exactly that point's signature (M[point]). */
+export type Handlers<M> = { readonly [K in keyof M]?: M[K] };
 
-export interface AddOn {
+export interface AddOn<M> {
   readonly id: string;
   /** Other add-ons this one needs switched on. */
   readonly requires?: readonly string[];
-  readonly handlers: Handlers;
+  readonly handlers: Handlers<M>;
 }
 
-export interface Hooks {
+/** M: each point's handler signature; D: each point's combine (POINTS). A call is checked against both. */
+export interface Hooks<M extends { readonly [K in keyof M]: Fn }, D extends { readonly [K in keyof M]: Combine }> {
   /** chain: each handler gets the value so far and returns the next, in add-on order. */
-  readonly chain: <T>(point: string, value: T, ...args: readonly unknown[]) => T;
+  readonly chain: <K extends PointsOf<D, "chain"> & keyof M>(point: K, value: Value<M[K]>, ...rest: Rest<M[K]>) => Out<M[K]>;
   /** collect: every handler's result, flattened, in add-on order. */
-  readonly collect: <T>(point: string, ...args: readonly unknown[]) => readonly T[];
+  readonly collect: <K extends PointsOf<D, "collect"> & keyof M>(point: K, ...args: Args<M[K]>) => readonly Elem<Out<M[K]>>[];
   /** first: the first non-null result, or the fallback. */
-  readonly first: <T>(point: string, fallback: T, ...args: readonly unknown[]) => T;
+  readonly first: <K extends PointsOf<D, "first"> & keyof M, F>(point: K, fallback: F, ...args: Args<M[K]>) => Exclude<Out<M[K]>, null | undefined> | F;
 }
 
-export function makeHooks(table: { readonly [id: string]: AddOn }, active: readonly string[], declared: { readonly [point: string]: Combine }): Hooks {
+/**
+ * A handler as the kernel calls it. It is a method's type, whose parameters TypeScript compares both ways, so a
+ * handler of M's signature is held as one without a cast. This and the one result cast in each combine below are
+ * the kernel's unchecked steps: a table's handlers have M's signatures (checked where each table is written), and
+ * each combine passes them M's arguments, so they give M's results.
+ */
+type Loose = { call(...args: readonly unknown[]): unknown }["call"];
+
+export function makeHooks<M extends { readonly [K in keyof M]: Fn }, D extends { readonly [K in keyof M]: Combine }>(
+  table: { readonly [id: string]: AddOn<M> },
+  active: readonly string[],
+  declared: D,
+): Hooks<M, D> {
   const list = active.map((id) => {
     const a = table[id];
     if (!a) throw new Error(`unknown add-on ${id}`);
     return a;
   });
-  const handlers = (point: string, want: Combine) => {
-    if (declared[point] !== want) throw new Error(`extension point ${point} is not a ${want} point`);
-    return list.flatMap((a) => (a.handlers[point] ? [a.handlers[point]] : []));
+  const handlers = (point: keyof M, want: Combine): Loose[] => {
+    if (declared[point] !== want) throw new Error(`extension point ${String(point)} is not a ${want} point`);
+    return list.flatMap((a): Loose[] => {
+      const h = a.handlers[point];
+      return h ? [h] : [];
+    });
   };
   return {
-    chain: <T>(point: string, value: T, ...args: readonly unknown[]) => handlers(point, "chain").reduce((v, h) => h(v, ...args) as T, value),
-    collect: <T>(point: string, ...args: readonly unknown[]) => handlers(point, "collect").flatMap((h) => {
-      const r = h(...args);
-      return r === null || r === undefined ? [] : Array.isArray(r) ? (r as T[]) : [r as T];
-    }),
-    first: <T>(point: string, fallback: T, ...args: readonly unknown[]) => {
+    chain: <K extends PointsOf<D, "chain"> & keyof M>(point: K, value: Value<M[K]>, ...rest: Rest<M[K]>) =>
+      handlers(point, "chain").reduce<unknown>((v, h) => h(v, ...rest), value) as Out<M[K]>,
+    collect: <K extends PointsOf<D, "collect"> & keyof M>(point: K, ...args: Args<M[K]>) =>
+      handlers(point, "collect").flatMap((h): readonly unknown[] => {
+        const r = h(...args);
+        return r === null || r === undefined ? [] : Array.isArray(r) ? r : [r];
+      }) as readonly Elem<Out<M[K]>>[],
+    first: <K extends PointsOf<D, "first"> & keyof M, F>(point: K, fallback: F, ...args: Args<M[K]>) => {
       for (const h of handlers(point, "first")) {
         const r = h(...args);
-        if (r !== null && r !== undefined) return r as T;
+        if (r !== null && r !== undefined) return r as Exclude<Out<M[K]>, null | undefined>;
       }
       return fallback;
     },
@@ -60,7 +77,7 @@ export function makeHooks(table: { readonly [id: string]: AddOn }, active: reado
 }
 
 /** Checks the add-on list: every id known, every requirement on. Returns a reason or null. */
-export function checkAddOns(table: { readonly [id: string]: AddOn }, active: readonly string[]): string | null {
+export function checkAddOns<M>(table: { readonly [id: string]: AddOn<M> }, active: readonly string[]): string | null {
   for (const id of active) {
     const a = table[id];
     if (!a) return `unknown add-on ${id}`;

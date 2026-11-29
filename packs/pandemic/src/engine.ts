@@ -1,9 +1,9 @@
 // Pandemic base game: state, cubes and outbreaks, the player and infection decks, epidemics, the turn
 // loop and the end. Add-ons (On the Brink, Virulent Strain, Mutation, the Bio-Terrorist) reach it through
 // the extension points in POINTS and the action, role and event registries; none forks this file.
-import { shuffle, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId } from "@boardcore/pack-sdk";
+import { shuffle, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, COLORS, OUTBREAK_LIMIT, POPULATION, RATES, SUPPLY, type Color } from "./data";
-import type { Hooks } from "./hooks";
+import type { AddOn, Hooks } from "./hooks";
 import type { Exts } from "./ext";
 
 export const POINTS = {
@@ -29,7 +29,7 @@ export const POINTS = {
   blockLeave: "first",
   /** first(s, city, color): a reason no cube goes there (prevention), or null. */
   preventCube: "first",
-  /** chain(n, s, city, color, why): how many cubes an infection places. */
+  /** chain(n, s, city, color, why): how many cubes an infection-step card places (why is "infect"; an epidemic's 3 cubes skip it). */
   infectCubes: "chain",
   /** chain(n, s, color): outbreak marker steps for one outbreak. */
   outbreakSteps: "chain",
@@ -168,8 +168,45 @@ export interface InterruptDef {
   readonly auto: (s: State, seat: SeatId, data: Json, ctx: Ctx, rng: Rng) => State;
 }
 
+/** Each point's handler signature: what the base passes and what it takes back (POINTS says how they combine). */
+export interface PointSig {
+  readonly setup: (s: State, rng: Rng) => State;
+  readonly playerCards: (cards: readonly string[], s: State, rng: Rng) => readonly string[];
+  readonly epidemics: (epis: readonly string[], s: State, rng: Rng) => readonly string[];
+  readonly roles: (s: State) => readonly string[];
+  readonly events: (s: State) => readonly string[];
+  readonly actionLimit: (n: number, s: State, seat: SeatId) => number;
+  readonly handLimit: (n: number, s: State, seat: SeatId) => number;
+  readonly turnStart: (s: State) => State;
+  readonly onEnter: (s: State, seat: SeatId, city: string, how: string) => State;
+  readonly blockLeave: (s: State, seat: SeatId, from: string) => string | null;
+  readonly preventCube: (s: State, city: string, c: string) => string | null;
+  readonly infectCubes: (n: number, s: State, city: string, c: string, why: string) => number;
+  readonly outbreakSteps: (n: number, s: State, c: string) => number;
+  readonly outbreakSource: (s: State, city: string, c: string) => State | null;
+  readonly cureCost: (n: number, s: State, seat: SeatId, c: string) => number;
+  readonly onCure: (s: State, seat: SeatId, c: string) => State;
+  readonly drawCard: (s: State, card: string, rng: Rng) => State | null;
+  readonly isEpidemic: (s: State, card: string) => boolean | null;
+  readonly drawChoice: (s: State, drawn: readonly string[]) => boolean | null;
+  readonly infectCard: (s: State, card: string, rng: Rng) => State | null;
+  readonly infectionRate: (n: number, s: State) => number;
+  readonly infectBonus: (n: number, s: State, drawn: readonly string[]) => number;
+  readonly infectAlso: (s: State, city: string) => readonly Color[];
+  readonly epidemic: (s: State, step: "infected" | "intensified", rng: Rng, card: string) => State;
+  readonly payCard: (pay: boolean, s: State, payer: SeatId, card: string, kind: string) => boolean;
+  readonly betweenTurns: (phases: readonly string[], s: State) => readonly string[];
+  readonly outcome: (s: State) => State | null;
+  readonly cureGoal: (won: boolean, s: State) => boolean;
+  readonly actors: (s: State) => readonly SeatId[];
+  readonly view: (s: State, viewer: Viewer) => { readonly [k: string]: Json };
+  readonly seatCheck: (n: number, players: number, opts: Opts) => readonly string[] | string;
+}
+export type PandemicHooks = Hooks<PointSig, typeof POINTS>;
+export type PandemicAddOnBase = AddOn<PointSig>;
+
 export interface Ctx {
-  readonly hooks: Hooks;
+  readonly hooks: PandemicHooks;
   readonly actions: readonly ActionDef[];
   readonly events: { readonly [name: string]: EventDef };
   readonly phases: { readonly [id: string]: PhaseDef };
@@ -196,7 +233,7 @@ export const lose = (s: State, text: string): State => (s.outcome ? s : { ...s, 
 // ---- Cubes and outbreaks ---------------------------------------------------------------------------------
 
 /** Why a cube can't go on a city right now (a role or a hook), or null. */
-export const prevented = (s: State, city: string, c: Color, ctx: Ctx) => ctx.hooks.first<string | null>("preventCube", basePrevent(s, city, c), s, city, c);
+export const prevented = (s: State, city: string, c: Color, ctx: Ctx) => ctx.hooks.first("preventCube", basePrevent(s, city, c), s, city, c);
 
 const addCube = (s: State, city: string, c: Color): State =>
   ({ ...s, supply: { ...s.supply, [c]: s.supply[c]! - 1 }, cubes: { ...s.cubes, [city]: { ...s.cubes[city], [c]: cubesIn(s, city, c) + 1 } } });
@@ -239,8 +276,8 @@ export function outbreak(s: State, city: string, c: Color, ctx: Ctx): State {
     const x = queue.shift()!;
     if (broke.includes(x)) continue;
     broke.push(x);
-    s = ctx.hooks.first<State | null>("outbreakSource", null, s, x, c) ?? s;
-    const steps = ctx.hooks.chain<number>("outbreakSteps", 1, s, c);
+    s = ctx.hooks.first("outbreakSource", null, s, x, c) ?? s;
+    const steps = ctx.hooks.chain("outbreakSteps", 1, s, c);
     s = say({ ...s, outbreaks: s.outbreaks + steps }, `Outbreak of ${c} in ${x}!`);
     if (s.outbreaks >= OUTBREAK_LIMIT) return lose(s, `${OUTBREAK_LIMIT} outbreaks`);
     for (const n of ADJ[x] ?? []) {
@@ -275,11 +312,11 @@ export function checkEradicated(s: State, c: string): State {
  * puts 3 cubes of the card's colour only.
  */
 export function infectCity(s: State, card: string, ctx: Ctx, why: "infect" | "epidemic", rng: Rng): State {
-  const special = ctx.hooks.first<State | null>("infectCard", null, s, card, rng);
+  const special = ctx.hooks.first("infectCard", null, s, card, rng);
   if (special) return special;
   const c = CITIES[card] as Color;
-  const also = why === "infect" ? ctx.hooks.collect<Color>("infectAlso", s, card) : [];
-  const n = why === "epidemic" ? 3 : ctx.hooks.chain<number>("infectCubes", 1, s, card, c, why);
+  const also = why === "infect" ? ctx.hooks.collect("infectAlso", s, card) : [];
+  const n = why === "epidemic" ? 3 : ctx.hooks.chain("infectCubes", 1, s, card, c, why);
   s = say(s, `${card} is infected (${n} ${c}${also.map((x) => `, 1 ${x}`).join("")}).`);
   s = place(s, card, c, n, ctx);
   for (const x of also) if (!s.outcome) s = place(s, card, x, 1, ctx);
@@ -292,14 +329,14 @@ export function infectCity(s: State, card: string, ctx: Ctx, why: "infect" | "ep
 export function movePawn(s: State, seat: SeatId, city: string, ctx: Ctx, how = "move"): State {
   s = setPl(s, seat, (p) => ({ ...p, city }));
   if (hasRole(s, seat, "Medic")) for (const c of s.cured) s = removeCubes(s, city, c, 3);
-  return ctx.hooks.chain<State>("onEnter", s, seat, city, how);
+  return ctx.hooks.chain("onEnter", s, seat, city, how);
 }
 
-export const canLeave = (s: State, seat: SeatId, ctx: Ctx) => ctx.hooks.first<string | null>("blockLeave", null, s, seat, s.pl[seat]!.city);
+export const canLeave = (s: State, seat: SeatId, ctx: Ctx) => ctx.hooks.first("blockLeave", null, s, seat, s.pl[seat]!.city);
 
 // ---- Cards -------------------------------------------------------------------------------------------------
 
-export const handLimit = (s: State, seat: SeatId, ctx: Ctx) => ctx.hooks.chain<number>("handLimit", 7, s, seat);
+export const handLimit = (s: State, seat: SeatId, ctx: Ctx) => ctx.hooks.chain("handLimit", 7, s, seat);
 
 /** Queues a discard for every seat over its hand limit. */
 export function checkHands(s: State, ctx: Ctx): State {
@@ -322,11 +359,11 @@ export const cardLabel = (card: string) => (isCity(card) ? `${cityOf(card)} (${C
 
 export function startTurn(s: State, ctx: Ctx): State {
   const seat = cur(s);
-  s = { ...s, phase: "actions", actionsLeft: ctx.hooks.chain<number>("actionLimit", 4, s, seat), pl: Object.fromEntries(Object.entries(s.pl).map(([k, p]) => [k, { ...p, used: [] }])) };
-  return ctx.hooks.chain<State>("turnStart", s);
+  s = { ...s, phase: "actions", actionsLeft: ctx.hooks.chain("actionLimit", 4, s, seat), pl: Object.fromEntries(Object.entries(s.pl).map(([k, p]) => [k, { ...p, used: [] }])) };
+  return ctx.hooks.chain("turnStart", s);
 }
 
-export const isEpidemicCard = (s: State, card: string, ctx: Ctx) => card === "epidemic" || ctx.hooks.first<boolean | null>("isEpidemic", null, s, card) === true;
+export const isEpidemicCard = (s: State, card: string, ctx: Ctx) => card === "epidemic" || ctx.hooks.first("isEpidemic", null, s, card) === true;
 
 /**
  * The Draw step begins: fewer than 2 cards left loses; both cards are drawn together; city and event cards go
@@ -346,7 +383,7 @@ export function beginDraw(s: State, ctx: Ctx): State {
   const rank = (k: string) => (isEpidemicCard(s, k, ctx) ? 1 : 0);
   const drawn = specials.slice().sort((a, b) => rank(a) - rank(b));
   s = { ...s, drawn };
-  if (drawn.length === 2 && drawn[0] !== drawn[1] && ctx.hooks.first<boolean | null>("drawChoice", null, s, drawn))
+  if (drawn.length === 2 && drawn[0] !== drawn[1] && ctx.hooks.first("drawChoice", null, s, drawn))
     s = { ...s, pending: [...s.pending, { seat: cur(s), kind: "drawOrder", data: drawn }] };
   return s;
 }
@@ -370,13 +407,13 @@ export function epidemicInfect(s: State, card: string, ctx: Ctx, rng: Rng): Stat
     s = { ...s, infDeck: s.infDeck.slice(0, -1), infDiscard: [...s.infDiscard, bottom] };
     s = infectCity(s, bottom, ctx, "epidemic", rng);
   }
-  return ctx.hooks.chain<State>("epidemic", s, "infected", rng, card);
+  return ctx.hooks.chain("epidemic", s, "infected", rng, card);
 }
 
 /** Epidemic step 3: the discards are shuffled onto the top of the infection deck. */
 export function intensify(s: State, card: string, ctx: Ctx, rng: Rng): State {
   s = { ...s, infDeck: [...shuffle(rng, s.infDiscard), ...s.infDeck], infDiscard: [] };
-  return ctx.hooks.chain<State>("epidemic", s, "intensified", rng, card);
+  return ctx.hooks.chain("epidemic", s, "intensified", rng, card);
 }
 
 export const rpHolders = (s: State, ctx: Ctx) => s.players.filter((x) => holds(s, x, "Resilient Population") && ctx.events["Resilient Population"] && s.infDiscard.some((c) => CITIES[c]));
@@ -393,7 +430,7 @@ export function infectOne(s: State, ctx: Ctx, rng: Rng): State {
   if (!s.inf) {
     s = touch(s);
     if (s.quiet) return endInfect(say({ ...s, quiet: false }, "One quiet night: no infections."), ctx);
-    s = { ...s, inf: { left: ctx.hooks.chain<number>("infectionRate", RATES[s.rateIdx]!, s), drawn: [], bonus: false } };
+    s = { ...s, inf: { left: ctx.hooks.chain("infectionRate", RATES[s.rateIdx]!, s), drawn: [], bonus: false } };
   }
   const inf = s.inf!;
   const card = s.infDeck[0];
@@ -402,7 +439,7 @@ export function infectOne(s: State, ctx: Ctx, rng: Rng): State {
   s = infectCity(s, card, ctx, "infect", rng);
   if (s.outcome || s.inf!.left > 0) return s;
   if (!s.inf!.bonus) {
-    const more = ctx.hooks.chain<number>("infectBonus", 0, s, s.inf!.drawn);
+    const more = ctx.hooks.chain("infectBonus", 0, s, s.inf!.drawn);
     s = { ...s, inf: { ...s.inf!, bonus: true, left: more } };
     if (more > 0) return s;
   }
@@ -411,7 +448,7 @@ export function infectOne(s: State, ctx: Ctx, rng: Rng): State {
 
 function endInfect(s: State, ctx: Ctx): State {
   s = { ...s, inf: null };
-  const queue = ctx.hooks.chain<string[]>("betweenTurns", [], s);
+  const queue = ctx.hooks.chain("betweenTurns", [], s);
   return nextQueued({ ...s, queue }, ctx);
 }
 
@@ -423,7 +460,7 @@ export function nextQueued(s: State, ctx: Ctx): State {
 
 /** Cards needed to cure a colour. */
 export const cureCost = (s: State, seat: SeatId, c: string, ctx: Ctx) =>
-  ctx.hooks.chain<number>("cureCost", hasRole(s, seat, "Scientist") ? 4 : 5, s, seat, c);
+  ctx.hooks.chain("cureCost", hasRole(s, seat, "Scientist") ? 4 : 5, s, seat, c);
 
 export function cure(s: State, seat: SeatId, c: string, cards: readonly string[], ctx: Ctx): State {
   for (const k of cards) s = discardFrom(s, seat, k);
@@ -431,11 +468,11 @@ export function cure(s: State, seat: SeatId, c: string, cards: readonly string[]
   const medic = roleIn(s, "Medic");
   if (medic) s = removeCubes(s, s.pl[medic]!.city, c, 3);
   s = checkEradicated(s, c);
-  return ctx.hooks.chain<State>("onCure", s, seat, c);
+  return ctx.hooks.chain("onCure", s, seat, c);
 }
 
 export function goalMet(s: State, ctx: Ctx): boolean {
-  return ctx.hooks.chain<boolean>("cureGoal", COLORS.every((c) => s.cured.includes(c)), s);
+  return ctx.hooks.chain("cureGoal", COLORS.every((c) => s.cured.includes(c)), s);
 }
 
 export function checkWin(s: State, ctx: Ctx): State {
@@ -463,7 +500,7 @@ export function setupState(seatIds: readonly SeatId[], opts: Opts, addons: reado
   // The Bio-Terrorist is the last seat (a volunteer) or a random one.
   const btSeat = !opts.bioterrorist ? null : opts.bioterroristSeat === "random" ? seatIds[rng.int(seatIds.length)]! : seatIds[seatIds.length - 1]!;
   const players = seatIds.filter((x) => x !== btSeat);
-  const reasons = [...ctx.hooks.collect<string>("seatCheck", seatIds.length, players.length, opts)];
+  const reasons = [...ctx.hooks.collect("seatCheck", seatIds.length, players.length, opts)];
   const maxP = opts.bioterrorist ? 4 : opts.onTheBrink ? 5 : 4;
   if (players.length < 2 || players.length > maxP) reasons.push(`Pandemic needs 2 to ${maxP} players${opts.bioterrorist ? " besides the Bio-Terrorist" : opts.onTheBrink ? "" : " (5 with On the Brink)"}`);
   if (opts.epidemics < 4 || opts.epidemics > (opts.onTheBrink ? 7 : 6)) reasons.push("epidemics: 4 to 6 (7, legendary, with On the Brink)");
@@ -475,7 +512,7 @@ export function setupState(seatIds: readonly SeatId[], opts: Opts, addons: reado
     pending: [], quiet: false, outcome: null, log: [], logPly: -1, ply: 0, touched: 0, ext: btSeat ? { btSeat } : {},
   };
   if (!opts.mutation && !opts.bioterrorist) s = { ...s, supply: { ...s.supply, purple: 0 } };
-  const roles = shuffle(rng, ctx.hooks.collect<string>("roles", s));
+  const roles = shuffle(rng, ctx.hooks.collect("roles", s));
   s = { ...s, pl: Object.fromEntries(players.map((x, i) => [x, { role: roles[i]!, city: "Atlanta", hand: [], stored: null, used: [] }])), unusedRoles: roles.slice(players.length) };
   // Initial infections: 3 cities with 3 cubes, 3 with 2, 3 with 1.
   for (const n of [3, 3, 3, 2, 2, 2, 1, 1, 1]) {
@@ -485,16 +522,16 @@ export function setupState(seatIds: readonly SeatId[], opts: Opts, addons: reado
   }
   // Player deck: cities and events (On the Brink: 2 per player, the Bio-Terrorist counted), deal hands, then
   // split into piles as equal as possible with one epidemic each, the bigger piles on top.
-  const events = shuffle(rng, ctx.hooks.collect<string>("events", s));
+  const events = shuffle(rng, ctx.hooks.collect("events", s));
   const nEvents = opts.onTheBrink ? Math.min(events.length, 2 * seatIds.length) : events.length;
   let cards = shuffle(rng, [...Object.keys(CITIES).map((c) => `city:${c}`), ...events.slice(0, nEvents).map((e) => `event:${e}`)]);
   const hand = players.length === 2 ? 4 : players.length === 3 ? 3 : 2;
   for (const x of players) { s = setPl(s, x, (p) => ({ ...p, hand: cards.slice(0, hand) })); cards = cards.slice(hand); }
-  cards = shuffle(rng, ctx.hooks.chain<string[]>("playerCards", cards, s, rng));
-  const epis = ctx.hooks.chain<string[]>("epidemics", Array.from({ length: opts.epidemics }, () => "epidemic"), s, rng);
+  cards = shuffle(rng, ctx.hooks.chain("playerCards", cards, s, rng));
+  const epis = ctx.hooks.chain("epidemics", Array.from({ length: opts.epidemics }, () => "epidemic"), s, rng);
   const piles = epis.map((_, j) => cards.filter((_c, i) => i % epis.length === j));
   const deck = piles.flatMap((pile, i) => shuffle(rng, [...pile, epis[i]!]));
   s = { ...s, playerDeck: deck, current: firstPlayer(s) };
   s = startTurn(s, ctx);
-  return ctx.hooks.chain<State>("setup", s, rng);
+  return ctx.hooks.chain("setup", s, rng);
 }

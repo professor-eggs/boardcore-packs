@@ -3,8 +3,8 @@
 import { definePack, type Action, type Frozen, type Json, type Prompt, type SeatId, type Viewer } from "@boardcore/pack-sdk";
 import { CITIES, CITY_NAMES, RATES } from "./data";
 import { act, actors, prompt, settle } from "./actions";
-import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type EventDef, type InterruptDef, type Opts, type PhaseDef, type State } from "./engine";
-import { makeHooks, type AddOn, type Hooks } from "./hooks";
+import { cardLabel, cur, POINTS, setupState, type ActionDef, type Ctx, type EventDef, type InterruptDef, type Opts, type PandemicAddOnBase, type PandemicHooks, type PhaseDef, type State } from "./engine";
+import { makeHooks } from "./hooks";
 import type { PandemicAddOn } from "./addon";
 import { base } from "./addons/base";
 import { onTheBrink } from "./addons/on-the-brink";
@@ -18,7 +18,7 @@ const ORDER = ["onTheBrink", "virulentStrain", "mutation", "bioterrorist"] as co
 
 /** Stands in for the hooks while the add-on table is built: handlers capture the context, not the hooks. */
 const unbound = (): never => { throw new Error("hooks used before the add-ons are bound"); };
-const UNBOUND: Hooks = { chain: unbound, collect: unbound, first: unbound };
+const UNBOUND: PandemicHooks = { chain: unbound, collect: unbound, first: unbound };
 
 /** The game's context: hooks bound to the add-ons switched on, and the merged registries. */
 function ctxOf(active: readonly string[]): Ctx {
@@ -27,7 +27,7 @@ function ctxOf(active: readonly string[]): Ctx {
   const phases: { [id: string]: PhaseDef } = {};
   const interrupts: { [kind: string]: InterruptDef } = {};
   const ctx = { hooks: UNBOUND, actions, events, phases, interrupts };
-  const table: { [id: string]: AddOn } = {};
+  const table: { [id: string]: PandemicAddOnBase } = {};
   for (const id of active) {
     const a = ADDONS[id];
     if (!a) throw new Error(`unknown add-on ${id}`);
@@ -73,7 +73,7 @@ type View = Frozen<{
 function viewOf(s: State, viewer: Viewer): View {
   const ctx = ctxFor(s);
   const extra: { [k: string]: Json } = {};
-  for (const x of ctx.hooks.collect<{ [k: string]: Json }>("view", s, viewer)) Object.assign(extra, x);
+  for (const x of ctx.hooks.collect("view", s, viewer)) Object.assign(extra, x);
   const cubes: { [city: string]: { [c: string]: number } } = {};
   for (const [c, m] of Object.entries(s.cubes)) { const k = Object.entries(m).filter(([, n]) => n > 0); if (k.length) cubes[c] = Object.fromEntries(k); }
   return {
