@@ -6,13 +6,15 @@
 // cheatsheet, and photos of the Wonder Pack boards). Player-count copy lists are still UNVERIFIED.
 // Wonder stage costs stay UNVERIFIED except where a photo or table shows them.
 
+import type { Frozen } from "@boardcore/pack-sdk";
+
 export type Color = "brown" | "grey" | "blue" | "yellow" | "red" | "green" | "purple" | "black";
 export type Sci = "c" | "g" | "t"; // compass, gear, tablet
 export type Who = "self" | "nbr" | "all";
 
 /** One effect. Cards, wonder stages and leaders all carry a list of these; the base engine interprets the
  *  base kinds and each add-on interprets its own kinds through its hooks. */
-export type Eff =
+export type Eff = Frozen<
   | { k: "prod"; any: string; trade: boolean } // one unit of one of the letters, each turn
   | { k: "vp"; n: number }
   | { k: "coins"; n: number }
@@ -43,9 +45,10 @@ export type Eff =
   | { k: "nbrVictoryVP"; n: number } | { k: "berenice" } | { k: "caligula" } | { k: "semiramis" } | { k: "diocletian" }
   // Wonder Pack kinds
   | { k: "wallShields"; n: number } | { k: "wallSkip" } | { k: "stoneVP"; n: number } | { k: "stoneCoins"; n: number }
-  | { k: "revealColor" } | { k: "copyStage"; side: "L" | "R"; stage: number };
+  | { k: "revealColor" } | { k: "copyStage"; side: "L" | "R"; stage: number }
+>;
 
-export interface CardDef {
+export type CardDef = Frozen<{
   name: string;
   age: 1 | 2 | 3;
   color: Color;
@@ -56,7 +59,7 @@ export interface CardDef {
   from: string[];
   eff: Eff[];
   set: "base" | "leaders" | "cities";
-}
+}>;
 
 const P = (any: string): Eff => ({ k: "prod", any, trade: true });
 const PP = (any: string): Eff[] => [P(any), P(any)];
@@ -64,7 +67,7 @@ const N = (any: string): Eff => ({ k: "prod", any, trade: false });
 const vp = (n: number): Eff => ({ k: "vp", n });
 const sh = (n: number): Eff => ({ k: "shields", n });
 const sci = (s: Sci | "*"): Eff => ({ k: "sci", s });
-const card = (name: string, age: 1 | 2 | 3, color: Color, cost: string, counts: number[], eff: Eff[], from: string[] = [], set: CardDef["set"] = "base"): CardDef =>
+const card = (name: string, age: 1 | 2 | 3, color: Color, cost: string, counts: readonly number[], eff: readonly Eff[], from: readonly string[] = [], set: CardDef["set"] = "base"): CardDef =>
   ({ name, age, color, cost, counts, from, eff, set });
 
 export const CARDS: readonly CardDef[] = [
@@ -192,8 +195,8 @@ export const CARDS: readonly CardDef[] = [
   card("Secret Society", 3, "black", "SP", [], [{ k: "perCoins", n: 1, who: "self", colors: ["black"] }, { k: "perVP", n: 1, who: "self", colors: ["black"] }], [], "cities"),
 ];
 
-export interface StageDef { cost: string; eff: Eff[] }
-export interface WonderDef {
+export type StageDef = Frozen<{ cost: string; eff: Eff[] }>;
+export type WonderDef = Frozen<{
   name: string;
   /** The board's starting resource ("" for none). */
   base: string;
@@ -208,9 +211,9 @@ export interface WonderDef {
   board?: { A: Eff[]; B: Eff[] };
   A: StageDef[];
   B: StageDef[];
-}
+}>;
 
-const st = (cost: string, ...eff: Eff[]): StageDef => ({ cost, eff });
+const st = (cost: string, ...eff: readonly Eff[]): StageDef => ({ cost, eff });
 const disc: Eff = { k: "discardBuild" };
 
 export const WONDERS: readonly WonderDef[] = [
@@ -270,10 +273,10 @@ export const WONDERS: readonly WonderDef[] = [
     B: [st("WWSSCCOO", { k: "coins", n: 7 }, sh(1), vp(7))] },
 ];
 
-export interface LeaderDef { name: string; cost: number; eff: Eff[]; set: "leaders" | "cities" | "promo" }
-const L = (name: string, cost: number, ...eff: Eff[]): LeaderDef => ({ name, cost, eff, set: "leaders" });
-const LC = (name: string, cost: number, ...eff: Eff[]): LeaderDef => ({ name, cost, eff, set: "cities" });
-const per = (n: number, colors: Color[]): Eff => ({ k: "perVP", n, who: "self", colors });
+export type LeaderDef = Frozen<{ name: string; cost: number; eff: Eff[]; set: "leaders" | "cities" | "promo" }>;
+const L = (name: string, cost: number, ...eff: readonly Eff[]): LeaderDef => ({ name, cost, eff, set: "leaders" });
+const LC = (name: string, cost: number, ...eff: readonly Eff[]): LeaderDef => ({ name, cost, eff, set: "cities" });
+const per = (n: number, colors: readonly Color[]): Eff => ({ k: "perVP", n, who: "self", colors });
 
 /** Leaders. Effects match aid p1/p2, 7w-1, 7w-3 and 7w-5. Coin costs come from 7w-2, 7w-3 (2015 table)
  *  and 7w-5; where 7w-5 disagrees with the dedicated lists (Nero 3 vs 1), the lists win. */

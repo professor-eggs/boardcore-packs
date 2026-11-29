@@ -31,7 +31,7 @@ export const wonderPack: SevenAddOn = {
     },
   },
   handlers: {
-    stageEffects(effs: Eff[], s: State, seat: SeatId): Eff[] {
+    stageEffects(effs: readonly Eff[], s: State, seat: SeatId): readonly Eff[] {
       // Manneken Pis A: copy a neighbour's stage (never another copy).
       return effs.flatMap((e) => {
         if (e.k !== "copyStage") return [e];
@@ -39,7 +39,7 @@ export const wonderPack: SevenAddOn = {
         return (stageDefs(o)[e.stage]?.eff ?? []).filter((x) => x.k !== "copyStage");
       });
     },
-    onBuild(s: State, seat: SeatId, item: Item, effs: Eff[]): State {
+    onBuild(s: State, seat: SeatId, item: Item, effs: readonly Eff[]): State {
       void item;
       for (const e of effs) {
         if (e.k === "wallSkip") {

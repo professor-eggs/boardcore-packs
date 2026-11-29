@@ -2,7 +2,7 @@
 // plays against the others: a hidden location kept on a location sheet only his view shows, infection cards
 // as his hand, airport sightings, spotting and capture, the purple disease with flare-out outbreaks, and his
 // own win. Not with Mutation.
-import type { SeatId } from "@boardcore/pack-sdk";
+import type { Option, SeatId } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, CITY_NAMES } from "../data";
 import { nextQueued, onBoard, opt, place, removeCubes, say, touch, type ActionDef, type Ctx, type State } from "../engine";
 import { curePurple, purpleFollows, purpleGoal } from "../purple";
@@ -21,7 +21,7 @@ const withExt = (s: State, e: Partial<Ext>): State => ({ ...s, ext: { ...s.ext, 
 /** On the board: in a city with a player (or captured, on a role card). */
 const spotted = (s: State) => { const e = ext(s); return e.city !== null && (e.captured || s.players.some((x) => s.pl[x]!.city === e.city)); };
 const note = (s: State, line: string) => withExt(s, { sheet: [...ext(s).sheet, `Turn ${ext(s).turn}: ${line}`] });
-const pick = (label: string, options: readonly { id: string; label: string; disabled?: string }[]) => (options.length ? { kind: "pick" as const, label, options } : null);
+const pick = (label: string, options: readonly Option[]) => (options.length ? { kind: "pick" as const, label, options } : null);
 
 function btOptions(s: State) {
   const e = ext(s);
@@ -150,7 +150,7 @@ export const bioterrorist: PandemicAddOn = {
     },
   },
   handlers: {
-    seatCheck: (_n: number, players: number, opts: { mutation: boolean }) => [
+    seatCheck: (_n: number, players: number, opts: { readonly mutation: boolean }) => [
       ...(opts.mutation ? ["The Bio-Terrorist can't be played with Mutation"] : []),
       ...(players < 2 ? ["The Bio-Terrorist needs at least 2 other players"] : []),
     ],

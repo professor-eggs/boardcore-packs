@@ -1,7 +1,7 @@
 // 7 Wonders: Cities. Black cards (one per player per age, a hand of 8), debts, diplomacy, masks (read by
 // the base, shared with the Great Wall), clandestine docks, the Architect Cabinet, new guilds and leaders,
 // Petra and Byzantium, 8 players (deal 7, play 6, set up like 7 players), and optional team play.
-import { shuffle, type SeatId } from "@boardcore/pack-sdk";
+import { shuffle, type Frozen, type Rng, type SeatId } from "@boardcore/pack-sdk";
 import { CARDS, leaderDef, type Eff } from "../data";
 import { effectsOf, gain, nbrs, opt, setP, type Conflict, type Ctx, type Item, type Line, type PayCtx, type State } from "../engine";
 import type { SevenAddOn } from "../flow";
@@ -33,7 +33,7 @@ export const cities: SevenAddOn = {
     },
   },
   handlers: {
-    seatCheck(n: number, opts: { teamPlay?: boolean }) {
+    seatCheck(n: number, opts: { readonly teamPlay?: boolean }) {
       return opts.teamPlay && (n < 4 || n % 2 !== 0) ? ["Team play needs 4, 6 or 8 players"] : [];
     },
     setup(s: State): State {
@@ -47,7 +47,7 @@ export const cities: SevenAddOn = {
       }
       return withExt({ ...s, log: [...s.log, `Team play: ${s.seats.filter((_, i) => i % 2 === 0).map((a) => `${a} & ${partner[a]}`).join(", ")}.`] }, { ...ext(s), partner });
     },
-    decks(decks: { age: number; names: string[] }[], _opts: unknown, n: number, rng: { int(n: number): number }) {
+    decks(decks: Frozen<{ age: number; names: string[] }[]>, _opts: unknown, n: number, rng: Rng) {
       const per = n === 8 ? 7 : n;
       return decks.map((d) => {
         const black = shuffle(rng, CARDS.filter((c) => c.set === "cities" && c.color === "black" && c.age === d.age).map((c) => c.name)).slice(0, per);
@@ -67,7 +67,7 @@ export const cities: SevenAddOn = {
       if (item.type !== "card" || item.color !== "black" || ext(s).caligula[seat] === s.age) return null;
       return leaderEffs(s, seat).some((e) => e.k === "caligula") ? "Caligula" : null;
     },
-    onBuild(s: State, seat: SeatId, item: Item, effs: Eff[]): State {
+    onBuild(s: State, seat: SeatId, item: Item, effs: readonly Eff[]): State {
       const others = s.seats.filter((x) => x !== seat);
       const losses = { ...s.losses };
       for (const e of effs) {
