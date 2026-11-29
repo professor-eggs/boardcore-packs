@@ -9,5 +9,5 @@ export const LAB_REASON = "The Lab challenge is from Pandemic: In the Lab, not O
 
 export const lab: PandemicAddOn = {
   id: "lab",
-  handlers: { seatCheck: () => LAB_REASON },
+  handlers: { seatCheck: () => [LAB_REASON] },
 };

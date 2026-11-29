@@ -73,6 +73,8 @@
         "typescript/require-array-sort-compare": "error",
         "typescript/no-implied-eval": "error",
         "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-unsafe-type-assertion": "error",
+        "boardcore/no-cast-rule-disable": "error",
         "typescript/return-await": [
           "error",
           "error-handling-correctness-only"

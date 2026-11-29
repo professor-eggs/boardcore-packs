@@ -2,7 +2,7 @@
 // goes through an extension point (POINTS) or a registry (interrupts), so add-ons never fork this code.
 import { compareStrings, idiv, shuffle, type Action, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId, type Step } from "@boardcore/pack-sdk";
 import { cardDef, CARDS, parseCost, wonderDef, WONDERS, type Color, type Eff } from "./data";
-import { makeHooks, type AddOn, type Hooks } from "./hooks";
+import { makeHooks, type AddOnOf, type HooksOf } from "./hooks";
 import type { Exts } from "./ext";
 
 export const RES = "WSCOGLP";
@@ -124,15 +124,15 @@ export interface PointSig {
   readonly conflictSeats: (seats: readonly SeatId[], s: State) => readonly SeatId[];
   readonly shields: (n: number, s: State, seat: SeatId, ctx: Ctx) => number;
   readonly conflict: (c: Conflict, s: State, ctx: Ctx) => Conflict;
-  readonly science: (s: State, seat: SeatId) => Frozen<{ wild?: number }> | null;
+  readonly science: (s: State, seat: SeatId) => readonly Frozen<{ wild?: number }>[];
   readonly score: (s: State, seat: SeatId, ctx: Ctx) => readonly Line[];
   readonly seatCheck: (n: number, opts: Opts) => readonly string[];
   readonly ageEnd: (s: State) => State;
   readonly stageEffects: (effs: readonly Eff[], s: State, seat: SeatId, i: number) => readonly Eff[];
   readonly settleLoss: (s: State, seat: SeatId, n: number) => State | null;
 }
-export type SevenHooks = Hooks<PointSig, typeof POINTS>;
-export type SevenAddOnBase = AddOn<PointSig>;
+export type SevenHooks = HooksOf<PointSig, typeof POINTS>;
+export type SevenAddOnBase = AddOnOf<PointSig, typeof POINTS>;
 
 export interface Ctx { readonly hooks: SevenHooks; readonly addons: { readonly [id: string]: SevenAddOnBase } }
 

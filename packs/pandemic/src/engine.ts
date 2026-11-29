@@ -2,8 +2,8 @@
 // loop and the end. Add-ons (On the Brink, Virulent Strain, Mutation, the Bio-Terrorist) reach it through
 // the extension points in POINTS and the action, role and event registries; none forks this file.
 import { shuffle, type Frozen, type Json, type Option, type Prompt, type Rng, type SeatId, type Viewer } from "@boardcore/pack-sdk";
-import { ADJ, CITIES, COLORS, OUTBREAK_LIMIT, POPULATION, RATES, SUPPLY, type Color } from "./data";
-import type { AddOn, Hooks } from "./hooks";
+import { ADJ, CITIES, cityColor, COLORS, OUTBREAK_LIMIT, POPULATION, RATES, SUPPLY, type Color } from "./data";
+import type { AddOnOf, HooksOf } from "./hooks";
 import type { Exts } from "./ext";
 
 export const POINTS = {
@@ -199,11 +199,11 @@ export interface PointSig {
   readonly outcome: (s: State) => State | null;
   readonly cureGoal: (won: boolean, s: State) => boolean;
   readonly actors: (s: State) => readonly SeatId[];
-  readonly view: (s: State, viewer: Viewer) => { readonly [k: string]: Json };
-  readonly seatCheck: (n: number, players: number, opts: Opts) => readonly string[] | string;
+  readonly view: (s: State, viewer: Viewer) => readonly { readonly [k: string]: Json }[];
+  readonly seatCheck: (n: number, players: number, opts: Opts) => readonly string[];
 }
-export type PandemicHooks = Hooks<PointSig, typeof POINTS>;
-export type PandemicAddOnBase = AddOn<PointSig>;
+export type PandemicHooks = HooksOf<PointSig, typeof POINTS>;
+export type PandemicAddOnBase = AddOnOf<PointSig, typeof POINTS>;
 
 export interface Ctx {
   readonly hooks: PandemicHooks;
@@ -314,7 +314,7 @@ export function checkEradicated(s: State, c: string): State {
 export function infectCity(s: State, card: string, ctx: Ctx, why: "infect" | "epidemic", rng: Rng): State {
   const special = ctx.hooks.first("infectCard", null, s, card, rng);
   if (special) return special;
-  const c = CITIES[card] as Color;
+  const c = cityColor(card);
   const also = why === "infect" ? ctx.hooks.collect("infectAlso", s, card) : [];
   const n = why === "epidemic" ? 3 : ctx.hooks.chain("infectCubes", 1, s, card, c, why);
   s = say(s, `${card} is infected (${n} ${c}${also.map((x) => `, 1 ${x}`).join("")}).`);
@@ -518,7 +518,7 @@ export function setupState(seatIds: readonly SeatId[], opts: Opts, addons: reado
   for (const n of [3, 3, 3, 2, 2, 2, 1, 1, 1]) {
     const card = s.infDeck[0]!;
     s = { ...s, infDeck: s.infDeck.slice(1), infDiscard: [...s.infDiscard, card] };
-    s = place(s, card, CITIES[card] as Color, n, ctx, true);
+    s = place(s, card, cityColor(card), n, ctx, true);
   }
   // Player deck: cities and events (On the Brink: 2 per player, the Bio-Terrorist counted), deal hands, then
   // split into piles as equal as possible with one epidemic each, the bigger piles on top.

@@ -1,5 +1,5 @@
 // Base actions, the base roles' abilities, the base events, and the turn loop that runs them.
-import type { Action, Prompt, Rng, SeatId, Step } from "@boardcore/pack-sdk";
+import { isJsonObject, type Action, type Json, type Prompt, type Rng, type SeatId, type Step } from "@boardcore/pack-sdk";
 import { ADJ, CITIES, CITY_NAMES, MAX_STATIONS } from "./data";
 import {
   beginDraw, beginInfect, cardLabel, checkHands, checkWin, cityOf, cur, cure, cureCost, discardFrom, finishEpidemic, hasRole, infectOne, isCity,
@@ -278,12 +278,20 @@ export const discardInterrupt: InterruptDef = {
   auto: (s) => s,
 };
 
+/** The cards a drawOrder interrupt carries: the drawn list it was queued with (engine.ts). */
+function drawnCards(data: Json): readonly string[] {
+  if (typeof data !== "object" || data === null || isJsonObject(data)) throw new Error("drawOrder: its data is not a list");
+  const cards = data.filter((k) => typeof k === "string");
+  if (cards.length !== data.length) throw new Error("drawOrder: its data is not a list of cards");
+  return cards;
+}
+
 /** Two special cards drawn together whose order the player picks (two Mutation events). */
 export const drawOrderInterrupt: InterruptDef = {
-  prompt: (s, _seat, partial, data) => (partial.length ? null : pick("Resolve which card first", (data as string[]).map((k) => opt(k, k.replace(/^[a-z]+:/, ""))))),
+  prompt: (s, _seat, partial, data) => (partial.length ? null : pick("Resolve which card first", drawnCards(data).map((k) => opt(k, k.replace(/^[a-z]+:/, ""))))),
   apply(s, _seat, action, data) {
     const first = String(action[0]);
-    return { ...s, drawn: [first, ...(data as string[]).filter((k) => k !== first)] };
+    return { ...s, drawn: [first, ...drawnCards(data).filter((k) => k !== first)] };
   },
   auto: (s) => s,
 };

@@ -12,10 +12,10 @@
     "build": "pnpm -r --if-present run build",
     "typecheck": "tsc -p .",
     "test": "pnpm build && vitest run",
-    "lint": "oxlint -c .oxlintrc.json --report-unused-disable-directives-severity=error packs tools",
-    "check": "pnpm lint && pnpm lint:types && pnpm typecheck && pnpm test",
+    "lint": "oxlint -c .oxlintrc.json --type-aware --report-unused-disable-directives-severity=error packs tools",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
     "packs": "node tools/local-packs.mjs",
-    "lint:types": "oxlint -c .oxlintrc.json --type-aware --report-unused-disable-directives-severity=error packs tools"
+    "lint:plain": "oxlint -c .oxlintrc.json --report-unused-disable-directives-severity=error packs tools"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.2",
