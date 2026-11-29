@@ -41,6 +41,12 @@ const moveAction = (kind: "drive" | "direct" | "charter" | "shuttle", word: stri
   apply: (s, seat, rest, ctx) => doMove(s, seat, seat, kind, String(rest[0]), ctx),
 });
 
+/** The Dispatcher moves any pawn (his own too) to a city with another pawn; another player's pawn as if it were his own. */
+const dispatchKinds = (seat: SeatId, pawn: SeatId) => (pawn === seat ? ["join"] : ["drive", "direct", "charter", "shuttle", "join"]);
+/** Why the Dispatcher can't move this pawn now, or null. */
+const dispatchWhy = (s: State, seat: SeatId, pawn: SeatId, ctx: Ctx) =>
+  canLeave(s, pawn, ctx) ?? (dispatchKinds(seat, pawn).some((k) => moveOptions(s, pawn, seat, k).length) ? null : "nowhere to go");
+
 /** Station placement, removing one when all six are out. */
 const stationSteps = (s: State, rest: readonly string[], _city: string): Prompt | null =>
   s.stations.length >= MAX_STATIONS && rest.length === 0 ? pick("All research stations are out: move one", s.stations.map((c) => opt(`rm:${c}`, `Move the one in ${c}`))) : null;
@@ -150,19 +156,19 @@ export const BASE_ACTIONS: ActionDef[] = [
   // Dispatcher: move another pawn as if it were his own, or to a city with another pawn.
   {
     id: "dispatch", cost: 1,
-    check: (s, seat) => (hasRole(s, seat, "Dispatcher") && s.players.length > 1 ? null : "hide"),
+    check(s, seat, ctx) {
+      if (!hasRole(s, seat, "Dispatcher") || s.players.length < 2) return "hide";
+      // Offered only when some pawn can move; when none can, with the reason they share (or a general one).
+      const whys = s.players.map((x) => dispatchWhy(s, seat, x, ctx));
+      return whys.includes(null) ? null : whys.every((w) => w === whys[0]) ? whys[0] ?? null : "no pawn can be moved";
+    },
     label: () => "Dispatch a pawn",
     steps(s, seat, rest, ctx) {
-      // Any pawn (his own too) to a city with another pawn; another player's pawn as if it were his own.
-      const kindsOf = (pawn: SeatId) => (pawn === seat ? ["join"] : ["drive", "direct", "charter", "shuttle", "join"]);
-      if (rest.length === 0) {
-        return pick("Move whose pawn", s.players.map((x) => opt(x, `${x} (${s.pl[x]!.role}) in ${here(s, x)}`,
-          canLeave(s, x, ctx) ?? (kindsOf(x).some((k) => moveOptions(s, x, seat, k).length) ? null : "nowhere to go"))));
-      }
+      if (rest.length === 0) return pick("Move whose pawn", s.players.map((x) => opt(x, `${x} (${s.pl[x]!.role}) in ${here(s, x)}`, dispatchWhy(s, seat, x, ctx))));
       const pawn = String(rest[0]);
       // Only a player's pawn was offered: any other step leads to no prompt.
       if (!s.players.includes(pawn)) return null;
-      const kinds = kindsOf(pawn);
+      const kinds = dispatchKinds(seat, pawn);
       if (rest.length === 1) return pick("How", kinds.map((k) => opt(k, k === "join" ? "to a city with another pawn" : k, moveOptions(s, pawn, seat, k).length ? null : "not possible")));
       if (rest.length === 2) return pick("Where", moveOptions(s, pawn, seat, String(rest[1])));
       return null;

@@ -238,6 +238,17 @@ describe("virulent strain", () => {
     expect(ids(s, "red")).toContain("drive");
     expect(ids(s, "red", ["ev:Airlift"])).toContain("blue");
   });
+  it("Government Interference: Dispatch is shown disabled when no pawn may move", () => {
+    let s = withStrain(vs(2), ["Government Interference"]);
+    s = pl({ ...s, cubes: { Atlanta: { blue: 2 } }, supply: { ...s.supply, blue: 22 } }, "red", { role: "Dispatcher" });
+    const dispatch = () => pack.choices(s, "red", [])!.options.find((o) => o.id === "dispatch")!;
+    expect(dispatch().disabled).toMatch(/Government Interference/);
+    expect(pack.choices(s, "red", ["dispatch"])!.options.every((o) => o.disabled)).toBe(true);
+    expect(() => go(s, "red", "dispatch", "blue", "drive", "Chicago")).toThrow(/not a legal action/);
+    s = go(s, "red", "treat", "blue");
+    expect(dispatch().disabled).toBeUndefined();
+    expect(ids(s, "red", ["dispatch"])).toEqual(["blue"]);
+  });
   it("Rate Effect: one more infection card when a strain city came up", () => {
     let s = withStrain(vs(3), ["Rate Effect"]);
     s = pl(s, "blue", { hand: ["event:Airlift"] });

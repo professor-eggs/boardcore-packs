@@ -152,6 +152,32 @@ describe("seven-wonders add-ons", () => {
   });
 });
 
+describe("seven wonders: Rome B's extra leader", () => {
+  // The extra-leader interrupt plays its pick at once: the seat's pick for the next turn must stay open.
+  function firstPath(s: State, seat: string, first: string): Action {
+    const path: Step[] = [first];
+    for (let p = pack.choices(s, seat, path); p; p = pack.choices(s, seat, path)) path.push(p.options.find((o) => !o.disabled)!.id);
+    return path;
+  }
+  it("leaves the seat free to choose next turn, recruiting or not", () => {
+    for (const first of ["skip", "l:0"]) {
+      let s = start(5, { leaders: true, leaderPromos: true, sideB: true });
+      const r = rngOf(3);
+      while (!(s.phase === "turn" && s.age === 1)) {
+        const seat = pack.status(s).actors[0]!;
+        s = pack.apply(s, seat, randomPath(s, seat, r), r).state;
+      }
+      const x = s.seats.find((y) => s.players[y]!.leaderHand.length > 0)!;
+      s = { ...s, phase: "interrupt", after: "turn", pending: [{ seat: x, kind: "extraLeader", data: null }] };
+      expect(pack.status(s).actors).toEqual([x]);
+      s = pack.apply(s, x, firstPath(s, x, first), r).state;
+      expect(s.picks[x]).toBeNull();
+      expect(pack.status(s).actors).toContain(x);
+      expect(pack.status(playOut(s, 5)).outcome).toBeDefined();
+    }
+  });
+});
+
 describe("seven wonders: a partial path that isn't option ids", () => {
   it("leads to no prompt, and such an action is refused", () => {
     const s = start(3);

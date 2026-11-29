@@ -215,7 +215,11 @@ export const leaders: SevenAddOn = {
   interrupts: {
     extraLeader: {
       prompt: (s, seat, partial, _d, ctx) => (s.players[seat]!.leaderHand.length ? leaderPrompt(s, seat, partial, ctx, true) : null),
-      apply: (s, seat, action, _d, ctx, rng) => resolveLeaders({ ...s, picks: { ...s.picks, [seat]: action } }, [seat], ctx, rng, true),
+      apply(s, seat, action, _d, ctx, rng) {
+        // The pick is played now: the seat's pick for the turn stays as it was (open), or the next turn would read it.
+        const r = resolveLeaders({ ...s, picks: { ...s.picks, [seat]: action } }, [seat], ctx, rng, true);
+        return { ...r, picks: { ...r.picks, [seat]: s.picks[seat] ?? null } };
+      },
       auto: (s) => s,
     },
     courtesan: {
