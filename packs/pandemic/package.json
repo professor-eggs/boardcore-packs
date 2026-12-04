@@ -1,6 +1,6 @@
 {
   "name": "@boardcore-packs/pandemic",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Pandemic with On the Brink (roles, events, Virulent Strain, Mutation, the Bio-Terrorist) as switchable add-ons.",
   "license": "UNLICENSED",
   "private": true,
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@boardcore/testkit": "link:../../boardcore/packages/testkit",
-    "@boardcore/core": "link:../../boardcore/packages/core"
+    "@boardcore/core": "link:../../boardcore/packages/core",
+    "@boardcore/runtime-quickjs": "link:../../boardcore/packages/runtime-quickjs"
   }
 }

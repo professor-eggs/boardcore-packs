@@ -140,8 +140,6 @@ export default definePack<State, View>({
 
   onTimeout: (s, seat) => firstPath(s, seat, ctxFor(s)),
 
-  extensionPoints: Object.entries(POINTS).map(([name, combine]) => ({ name, combine })),
-
   text: {
     legend: (v) =>
       `Pandemic${v.addons.length ? ` with ${v.addons.join(", ")}` : ""}. A cooperative game: the players travel the world treating disease cubes and ` +
