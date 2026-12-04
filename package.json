@@ -14,6 +14,7 @@
     "test": "pnpm build && vitest run",
     "lint": "oxlint -c .oxlintrc.json --type-aware --report-unused-disable-directives-severity=error packs tools",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "local-ci": "LOCAL_CI_NATIVE='git submodule update --init && pnpm -C boardcore install --frozen-lockfile && pnpm -C boardcore build && pnpm install --frozen-lockfile && pnpm check' bash boardcore/tools/ci/local-ci.sh",
     "packs": "node tools/local-packs.mjs",
     "lint:plain": "oxlint -c .oxlintrc.json --report-unused-disable-directives-severity=error packs tools"
   },
