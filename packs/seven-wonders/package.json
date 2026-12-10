@@ -1,6 +1,6 @@
 {
   "name": "@boardcore-packs/seven-wonders",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "7 Wonders with the Leaders, Cities and Wonder Pack expansions as switchable add-ons.",
   "license": "UNLICENSED",
   "private": true,
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@boardcore/testkit": "link:../../boardcore/packages/testkit",
-    "@boardcore/core": "link:../../boardcore/packages/core"
+    "@boardcore/core": "link:../../boardcore/packages/core",
+    "@boardcore/runtime-quickjs": "link:../../boardcore/packages/runtime-quickjs"
   }
 }

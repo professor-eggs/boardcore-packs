@@ -1,5 +1,13 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/boardcore/.claude/hooks/gate.sh\"", "timeout": 600 }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

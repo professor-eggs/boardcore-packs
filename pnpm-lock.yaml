@@ -39,6 +39,9 @@ importers:
       '@boardcore/core':
         specifier: link:../../boardcore/packages/core
         version: link:../../boardcore/packages/core
+      '@boardcore/runtime-quickjs':
+        specifier: link:../../boardcore/packages/runtime-quickjs
+        version: link:../../boardcore/packages/runtime-quickjs
       '@boardcore/testkit':
         specifier: link:../../boardcore/packages/testkit
         version: link:../../boardcore/packages/testkit
@@ -52,6 +55,9 @@ importers:
       '@boardcore/core':
         specifier: link:../../boardcore/packages/core
         version: link:../../boardcore/packages/core
+      '@boardcore/runtime-quickjs':
+        specifier: link:../../boardcore/packages/runtime-quickjs
+        version: link:../../boardcore/packages/runtime-quickjs
       '@boardcore/testkit':
         specifier: link:../../boardcore/packages/testkit
         version: link:../../boardcore/packages/testkit

@@ -9,7 +9,7 @@ export const RES = "WSCOGLP";
 export const RAW = "WSCO";
 export const RES_NAME: { [r: string]: string } = { W: "wood", S: "stone", C: "clay", O: "ore", G: "glass", L: "loom", P: "papyrus" };
 
-/** The declared extension points (also listed in the pack's `extensionPoints`). */
+/** The declared extension points of the pack's own add-on kernel (hooks.ts). */
 export const POINTS = {
   /** chain(deckCards: {age, names}[], s, rng): the cards that go into the age decks. */
   decks: "chain",

@@ -156,8 +156,6 @@ export default definePack<State, View>({
 
   onTimeout: (s, seat) => firstPath(s, seat, flowOf(s)),
 
-  extensionPoints: Object.entries(POINTS).map(([name, combine]) => ({ name, combine })),
-
   text: {
     legend: (v) =>
       `7 Wonders${v.addons.length ? ` with ${v.addons.join(", ")}` : ""}. Three ages; each turn everyone picks a card at once and builds it, ` +

@@ -32,8 +32,8 @@ Seats: 3 to 7 (8 needs `cities`). Seat order is the table: a seat's left is the 
 ## Code map and hooks
 
 - `src/hooks.ts`: the add-on kernel (`chain`, `collect`, `first` points; D41/SP1).
-- `src/engine.ts`: state, payments, military, scoring, and `POINTS` (the declared extension points, also in the
-  pack's `extensionPoints`): `decks`, `setup`, `ageStart`, `ageEnd`, `effects`, `stageEffects`, `payment`,
+- `src/engine.ts`: state, payments, military, scoring, and `POINTS` (the declared extension points of the
+  pack's own add-on kernel; the pack contract has none since Boardcore withdrew `extensionPoints`): `decks`, `setup`, `ageStart`, `ageEnd`, `effects`, `stageEffects`, `payment`,
   `freeBuild`, `onBuild`, `endTurn`, `settleLoss`, `conflictSeats`, `shields`, `conflict`, `science`, `score`,
   `seatCheck`.
 - `src/flow.ts`: the phase loop. Phases and interrupts are registries; add-ons add their own.
